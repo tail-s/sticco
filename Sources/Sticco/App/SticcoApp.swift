@@ -54,9 +54,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Dock click: bring the stickies on the desktop forward; the dashboard only opens when there are none.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        MainActor.assumeIsolated { AppActions.openDashboard() }
-        return true
+        MainActor.assumeIsolated {
+            if !NoteWindowManager.shared.bringOpenNotesToFront() { AppActions.openDashboard() }
+        }
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {

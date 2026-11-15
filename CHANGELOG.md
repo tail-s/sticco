@@ -3,6 +3,12 @@
 All notable changes to Sticco are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+- Clicking Sticco in the Dock brings the notes on your desktop to the front. The dashboard opens from the Dock only
+  when no note is on the desktop; ⌘0 and the menu bar icon still open it any time.
+
 ## [0.1.1] - 2026-11-04
 
 ### Added

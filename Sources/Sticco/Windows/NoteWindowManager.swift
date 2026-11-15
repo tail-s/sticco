@@ -73,6 +73,15 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
     }
 
     func showAll() { for n in store.notes { open(n.id, activate: false) }; NSApp.activate(ignoringOtherApps: true) }
+    /// Raises every sticky that is on the desktop above other apps' windows. Returns false when there is none.
+    @discardableResult
+    func bringOpenNotesToFront() -> Bool {
+        guard !windows.isEmpty else { return false }
+        NSApp.activate(ignoringOtherApps: true)
+        for w in windows.values { w.orderFrontRegardless() }
+        return true
+    }
+
     func hideAll() { for id in Array(windows.keys) { close(id) } }
 
     func refreshStyles() {

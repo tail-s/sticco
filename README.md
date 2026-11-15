@@ -53,7 +53,8 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 | Keep a note on top | Click the pin |
 | Change the color | Click **⋯** → Color |
 | Put a note away | Click **×** — it stays in the dashboard, double-click it to bring it back |
-| Open the dashboard | **⌘0**, the menu bar icon, or click Sticco in the Dock |
+| Bring your notes to the front | Click Sticco in the Dock |
+| Open the dashboard | **⌘0** or the menu bar icon (the Dock opens it when no note is on the desktop) |
 
 When you turn on your first alarm, macOS asks whether Sticco may send notifications. Choose **Allow** so alarms can reach you.
 You can change this later in **System Settings → Notifications → Sticco**.
