@@ -116,7 +116,7 @@ struct DashboardView: View {
             Button {
                 let note = store.createNote(stageID: { if case .stage(let id) = filter { return id }; return nil }())
                 selected = note.id
-                NoteWindowManager.shared.open(note.id)
+                NoteWindowManager.shared.open(note.id, focus: true)
             } label: { Label(s.newNote, systemImage: "square.and.pencil") }
             .buttonStyle(.borderedProminent)
         }
@@ -195,6 +195,7 @@ private struct DashboardSidebar: View {
     @Binding var filter: DashboardFilter
     @Binding var settingsPane: SettingsPane?
     let ctx: ThemeContext
+    @ObservedObject private var updates = UpdateChecker.shared
     @EnvironmentObject var store: NoteStore
 
     var body: some View {
@@ -221,6 +222,15 @@ private struct DashboardSidebar: View {
                     ForEach(SettingsPane.allCases) { settingsRow($0) }
                 }
                 .padding(.horizontal, 10).padding(.top, 44)
+            }
+            if let release = updates.latest {
+                Divider().opacity(0.5)
+                Link(destination: release.url) {
+                    Label(s.updateAvailable(release.version), systemImage: "arrow.down.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(12)
             }
         }
         .foregroundStyle(chrome.text.color)

@@ -5,6 +5,7 @@ import AppKit
 struct SticcoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some Scene {
         MenuBarExtra("Sticco", systemImage: "note.text") {
@@ -16,7 +17,10 @@ struct SticcoApp: App {
             Button(s.hideAllNotes) { NoteWindowManager.shared.hideAll() }
             Divider()
             Button(s.settings) { AppActions.openDashboard(settings: .general) }
-            Button("Quit Sticco") { NSApp.terminate(nil) }
+            if let release = updates.latest {
+                Button(s.updateAvailable(release.version)) { NSWorkspace.shared.open(release.url) }
+            }
+            Button(s.quit) { NSApp.terminate(nil) }
         }
         .commands { SticcoCommands(settings: settings) }
     }
@@ -42,15 +46,35 @@ struct SticcoCommands: Commands {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let reopenNotification = Notification.Name("io.github.tail-s.sticco.reopen")
+
+    /// Two copies (e.g. one still in the DMG) would overwrite each other's notes file. Hand over to the running one.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return }
+        let me = ProcessInfo.processInfo.processIdentifier
+        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: { $0.processIdentifier != me }) {
+            DistributedNotificationCenter.default().postNotificationName(Self.reopenNotification, object: nil, userInfo: nil, deliverImmediately: true)
+            other.activate(options: [])
+            exit(0)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             FontKit.registerUserFonts()
             if Snapshot.runIfRequested() { return }
+            DistributedNotificationCenter.default().addObserver(forName: Self.reopenNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    if !NoteWindowManager.shared.bringOpenNotesToFront() { AppActions.openDashboard() }
+                }
+            }
             AppSettings.shared.applyAppearance()
             NoteWindowManager.shared.start()
             AlarmScheduler.shared.start()
             GlobalHotKey.registerNewNote()
+            UpdateChecker.shared.start()
             if !NoteStore.shared.notes.contains(where: \.isOpen) { AppActions.openDashboard() }
+            if let problem = NoteStore.shared.loadProblem { AppActions.explain(problem) }
         }
     }
 
@@ -72,6 +96,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum AppActions {
     private static var dashboard: NSWindow?
+
+    static func explain(_ problem: NoteStore.LoadProblem) {
+        let s = AppSettings.shared.strings
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        switch problem {
+        case .unreadable(let copy):
+            alert.messageText = s.loadErrorTitle
+            alert.informativeText = s.loadErrorBody
+            alert.addButton(withTitle: s.showInFinder)
+            alert.addButton(withTitle: s.done)
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([copy]) }
+        case .newerVersion:
+            alert.messageText = s.newerFileTitle
+            alert.informativeText = s.newerFileBody
+            alert.addButton(withTitle: s.done)
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+    }
 
     static func openDashboard(settings pane: SettingsPane? = nil) {
         if let pane { DashboardRouter.shared.settingsPane = pane }

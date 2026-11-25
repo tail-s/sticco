@@ -18,6 +18,9 @@ final class AppSettings: ObservableObject {
     @Published var fontThemeID: String? { didSet { defaults.set(fontThemeID, forKey: "fontThemeID") } }
     @Published var appearance: AppearanceMode { didSet { defaults.set(appearance.rawValue, forKey: "appearance"); applyAppearance() } }
     @Published var alarmSound: Bool { didSet { defaults.set(alarmSound, forKey: "alarmSound") } }
+    @Published var checkForUpdates: Bool {
+        didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates"); if checkForUpdates { UpdateChecker.shared.check() } }
+    }
 
     var strings: Strings { language.strings }
 
@@ -27,6 +30,7 @@ final class AppSettings: ObservableObject {
         fontThemeID = defaults.string(forKey: "fontThemeID")
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto
         alarmSound = defaults.object(forKey: "alarmSound") as? Bool ?? true
+        checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
     }
 
     func applyAppearance() {

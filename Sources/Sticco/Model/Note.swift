@@ -100,3 +100,56 @@ struct NoteLine: Identifiable, Equatable {
         return rows.joined(separator: "\n")
     }
 }
+
+// MARK: - Tolerant decoding
+// Missing or unreadable fields fall back to defaults, so files written by older or newer versions still load
+// instead of failing as a whole.
+
+extension KeyedDecodingContainer {
+    func value<T: Decodable>(_ key: Key, _ fallback: @autoclosure () -> T) -> T {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? fallback()
+    }
+}
+
+/// Decodes an element, or nil when it is unreadable, so one bad note doesn't sink the whole file.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+extension Note {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Note()
+        id = c.value(.id, d.id)
+        title = c.value(.title, d.title)
+        body = c.value(.body, d.body)
+        stageID = c.value(.stageID, d.stageID)
+        color = c.value(.color, d.color)
+        alarm = c.value(.alarm, d.alarm)
+        isOpen = c.value(.isOpen, d.isOpen)
+        keepOnTop = c.value(.keepOnTop, d.keepOnTop)
+        frame = c.value(.frame, d.frame)
+        createdAt = c.value(.createdAt, d.createdAt)
+        updatedAt = c.value(.updatedAt, d.updatedAt)
+    }
+}
+
+extension Alarm {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Alarm()
+        isOn = c.value(.isOn, d.isOn)
+        date = c.value(.date, d.date)
+        repeatRule = c.value(.repeatRule, d.repeatRule)
+    }
+}
+
+extension Stage {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.value(.id, "stage-\(UUID().uuidString.prefix(8))")
+        customName = c.value(.customName, nil)
+        tone = c.value(.tone, Tone.custom)
+    }
+}

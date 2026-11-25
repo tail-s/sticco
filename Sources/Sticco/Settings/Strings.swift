@@ -25,6 +25,10 @@ struct Strings {
     var showAllNotes, hideAllNotes, version, viewSource, notifyPermission: String
     var progressFormat: String // {done} {total}
     var edit, newNoteShortcut, preview, sampleTitle, sampleBody: String
+    var loadErrorTitle, loadErrorBody, newerFileTitle, newerFileBody, showInFinder: String
+    var updateFormat, checkUpdates, quit: String // updateFormat: {version}
+
+    func updateAvailable(_ version: String) -> String { updateFormat.replacingOccurrences(of: "{version}", with: version) }
 
     func progress(_ done: Int, _ total: Int) -> String {
         progressFormat.replacingOccurrences(of: "{done}", with: "\(done)").replacingOccurrences(of: "{total}", with: "\(total)")
@@ -53,7 +57,13 @@ struct Strings {
         notifyPermission: "Allow notifications in System Settings to hear alarms.",
         progressFormat: "{done} of {total} done",
         edit: "Edit", newNoteShortcut: "New note shortcut", preview: "Preview", sampleTitle: "Launch checklist",
-        sampleBody: "[x] Write release notes\n[ ] Update the Homebrew cask\n- Ship before Friday"
+        sampleBody: "[x] Write release notes\n[ ] Update the Homebrew cask\n- Ship before Friday",
+        loadErrorTitle: "Sticco couldn't read your notes",
+        loadErrorBody: "Your notes file was left untouched and a copy was saved next to it. Sticco won't save changes until this is fixed. Please report it on GitHub so it can be recovered.",
+        newerFileTitle: "These notes were saved by a newer Sticco",
+        newerFileBody: "To keep them safe, this version won't save changes. Update Sticco to keep editing.",
+        showInFinder: "Show in Finder",
+        updateFormat: "Sticco {version} is available", checkUpdates: "Check for updates automatically", quit: "Quit Sticco"
     )
 
     static let ko = Strings(
@@ -79,7 +89,13 @@ struct Strings {
         notifyPermission: "알림을 받으려면 시스템 설정에서 알림을 허용해 주세요.",
         progressFormat: "{total}개 중 {done}개 완료",
         edit: "편집", newNoteShortcut: "새 메모 단축키", preview: "미리보기", sampleTitle: "출시 체크리스트",
-        sampleBody: "[x] 릴리스 노트 작성\n[ ] Homebrew cask 업데이트\n- 금요일 전에 배포하기"
+        sampleBody: "[x] 릴리스 노트 작성\n[ ] Homebrew cask 업데이트\n- 금요일 전에 배포하기",
+        loadErrorTitle: "메모를 읽지 못했어요",
+        loadErrorBody: "메모 파일은 그대로 두었고 같은 폴더에 사본도 만들었어요. 문제가 해결될 때까지 Sticco는 변경 내용을 저장하지 않아요. 복구할 수 있도록 GitHub 이슈로 알려 주세요.",
+        newerFileTitle: "더 새로운 버전의 Sticco가 저장한 메모예요",
+        newerFileBody: "메모를 지키기 위해 이 버전에서는 변경 내용을 저장하지 않아요. 계속 편집하려면 Sticco를 업데이트해 주세요.",
+        showInFinder: "Finder에서 보기",
+        updateFormat: "Sticco {version} 버전이 나왔어요", checkUpdates: "업데이트 자동 확인", quit: "Sticco 종료"
     )
 
     static let ja = Strings(
@@ -105,6 +121,12 @@ struct Strings {
         notifyPermission: "アラームを受け取るには、システム設定で通知を許可してください。",
         progressFormat: "{total}件中{done}件完了",
         edit: "編集", newNoteShortcut: "新規メモのショートカット", preview: "プレビュー", sampleTitle: "リリースチェックリスト",
-        sampleBody: "[x] リリースノートを書く\n[ ] Homebrew caskを更新\n- 金曜日までに出す"
+        sampleBody: "[x] リリースノートを書く\n[ ] Homebrew caskを更新\n- 金曜日までに出す",
+        loadErrorTitle: "メモを読み込めませんでした",
+        loadErrorBody: "メモファイルはそのまま残し、同じフォルダにコピーも保存しました。問題が解決するまでSticcoは変更を保存しません。復旧のため、GitHubのIssueでお知らせください。",
+        newerFileTitle: "新しいバージョンのSticcoで保存されたメモです",
+        newerFileBody: "メモを守るため、このバージョンでは変更を保存しません。編集を続けるにはSticcoをアップデートしてください。",
+        showInFinder: "Finderで表示",
+        updateFormat: "Sticco {version} が利用可能です", checkUpdates: "アップデートを自動で確認", quit: "Sticcoを終了"
     )
 }

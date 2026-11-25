@@ -7,6 +7,7 @@ let package = Package(
     name: "Sticco",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "Sticco", path: "Sources/Sticco")
+        .executableTarget(name: "Sticco", path: "Sources/Sticco"),
+        .testTarget(name: "SticcoTests", dependencies: ["Sticco"], path: "Tests/SticcoTests"),
     ]
 )

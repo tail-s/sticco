@@ -9,13 +9,43 @@ final class NoteStore: ObservableObject {
     @Published private(set) var notes: [Note] = []
     @Published private(set) var stages: [Stage] = Stage.defaults
 
-    private struct Snapshot: Codable {
-        var version = 1
+    /// Bump when the file format changes in a way older versions must not overwrite.
+    nonisolated static let fileVersion = 1
+
+    private struct Snapshot: Encodable {
+        var version = NoteStore.fileVersion
         var notes: [Note]
         var stages: [Stage]
     }
 
+    private struct RawSnapshot: Decodable {
+        var version: Int?
+        var notes: [Lossy<Note>]?
+        var stages: [Lossy<Stage>]?
+    }
+
+    struct DecodedFile {
+        var version: Int
+        var notes: [Note]
+        var stages: [Stage]
+    }
+
+    enum LoadProblem {
+        /// The file couldn't be read; a copy was kept at this URL and saving is off.
+        case unreadable(URL)
+        /// Written by a newer Sticco; saving is off so its extra data isn't lost.
+        case newerVersion
+    }
+
+    @Published private(set) var loadProblem: LoadProblem?
+
     nonisolated static var supportDirectory: URL {
+        // STICCO_DATA_DIR points a development run at a scratch folder instead of the real notes.
+        if let custom = ProcessInfo.processInfo.environment["STICCO_DATA_DIR"], !custom.isEmpty {
+            let dir = URL(fileURLWithPath: custom, isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("Sticco", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -56,6 +86,14 @@ final class NoteStore: ObservableObject {
         scheduleSave()
     }
 
+    /// Notes closed without any content don't pile up in the dashboard.
+    func deleteIfEmpty(_ id: UUID) {
+        guard let n = note(id), !n.alarm.isOn,
+              n.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              n.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        delete(id)
+    }
+
     func delete(_ id: UUID) {
         notes.removeAll { $0.id == id }
         scheduleSave()
@@ -86,16 +124,34 @@ final class NoteStore: ObservableObject {
 
     // MARK: Persistence
 
+    nonisolated static func decodeFile(_ data: Data) throws -> DecodedFile {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let raw = try decoder.decode(RawSnapshot.self, from: data)
+        guard let notes = raw.notes else { throw CocoaError(.fileReadCorruptFile) }
+        return DecodedFile(version: raw.version ?? 1, notes: notes.compactMap(\.value), stages: (raw.stages ?? []).compactMap(\.value))
+    }
+
+    /// Never starts from an empty list when a file exists but can't be read: that empty list would overwrite it.
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
             notes = Self.welcomeNotes()
             return
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        if let snap = try? decoder.decode(Snapshot.self, from: data) {
-            notes = snap.notes
-            stages = snap.stages.isEmpty ? Stage.defaults : snap.stages
+        do {
+            let file = try Self.decodeFile(Data(contentsOf: fileURL))
+            notes = file.notes
+            stages = file.stages.isEmpty ? Stage.defaults : file.stages
+            if file.version > Self.fileVersion {
+                readOnly = true
+                loadProblem = .newerVersion
+            }
+        } catch {
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let copy = Self.supportDirectory.appendingPathComponent("notes.unreadable-\(stamp).json")
+            try? FileManager.default.copyItem(at: fileURL, to: copy)
+            readOnly = true
+            loadProblem = .unreadable(copy)
         }
     }
 

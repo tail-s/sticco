@@ -25,12 +25,13 @@
 - **See everything at once.** The dashboard shows all notes as a board or a list, with search and filters.
 - **Make it yours.** Five looks — Default, Glass, Paper, Ink and Pop — six font styles, light and dark mode.
 - **Speaks your language.** English, 한국어 and 日本語, switchable any time.
-- **Private by design.** No account, no cloud, no tracking. Your notes stay on your Mac.
+- **Private by design.** No account, no cloud, no tracking. Your notes stay on your Mac. The only thing Sticco
+  asks the internet is whether a newer version is out (once a day, from GitHub; you can turn it off).
 
 ## What's new
 
-**0.1.1** — a new Default theme, a truly see-through Glass theme, settings inside the dashboard, a fresh icon,
-and fixes for moving and editing notes. See the [full changelog](CHANGELOG.md).
+**0.1.2** — your notes file is protected if it can't be read, Sticco tells you when a new version is out,
+new notes start in the subtitle, and the Dock brings your notes to the front. See the [full changelog](CHANGELOG.md).
 
 ## Install
 
@@ -44,7 +45,7 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 
 | To… | Do this |
 |---|---|
-| Create a note | Press **⌥⌘N** anywhere, or click the menu bar icon → **New Note** |
+| Create a note | Press **⌥⌘N** anywhere, or click the menu bar icon → **New Note**. Type the subtitle, then press Return to write the note |
 | Write a checklist | Start lines with `[ ]` — click the box to tick it (`[x]`) |
 | Add bullets | Start lines with `- ` |
 | Edit text | Click the note's text; press **Esc** or click elsewhere when you're done |

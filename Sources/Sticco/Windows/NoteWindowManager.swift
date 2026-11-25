@@ -27,14 +27,21 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
             .store(in: &bag)
     }
 
-    func open(_ id: UUID, activate: Bool = true) {
+    private var focusRequests = Set<UUID>()
+    private let hiddenKey = "notesHiddenByHideAll"
+
+    /// NoteView asks once on appear whether it should put the cursor in its title.
+    func takeFocusRequest(_ id: UUID) -> Bool { focusRequests.remove(id) != nil }
+
+    func open(_ id: UUID, activate: Bool = true, focus: Bool = false) {
+        if focus { focusRequests.insert(id) }
         if let w = windows[id] {
             w.makeKeyAndOrderFront(nil)
             if activate { NSApp.activate(ignoringOtherApps: true) }
             return
         }
         guard let note = store.note(id) else { return }
-        let frame = note.frame?.rect ?? cascadeFrame()
+        let frame = onScreen(note.frame?.rect) ?? cascadeFrame()
         let w = NoteWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
         w.noteID = id
@@ -65,14 +72,21 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
     func close(_ id: UUID) {
         store.update(id) { $0.isOpen = false }
         windows[id]?.close()
+        store.deleteIfEmpty(id)
     }
 
-    func newNote() {
-        let note = store.createNote()
-        open(note.id)
+    func newNote(stageID: String? = nil) {
+        let note = store.createNote(stageID: stageID)
+        open(note.id, focus: true)
     }
 
-    func showAll() { for n in store.notes { open(n.id, activate: false) }; NSApp.activate(ignoringOtherApps: true) }
+    /// Brings back the stickies "Hide All" put away (not every note ever closed), then raises them all.
+    func showAll() {
+        let hidden = (UserDefaults.standard.stringArray(forKey: hiddenKey) ?? []).compactMap(UUID.init(uuidString:))
+        UserDefaults.standard.removeObject(forKey: hiddenKey)
+        for id in hidden where store.note(id) != nil { open(id, activate: false) }
+        bringOpenNotesToFront()
+    }
     /// Raises every sticky that is on the desktop above other apps' windows. Returns false when there is none.
     @discardableResult
     func bringOpenNotesToFront() -> Bool {
@@ -82,7 +96,11 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         return true
     }
 
-    func hideAll() { for id in Array(windows.keys) { close(id) } }
+    func hideAll() {
+        let ids = Array(windows.keys)
+        UserDefaults.standard.set(ids.map(\.uuidString), forKey: hiddenKey)
+        for id in ids { close(id) }
+    }
 
     func refreshStyles() {
         for (id, w) in windows { if let n = store.note(id) { apply(n, to: w) }; w.invalidateShadow() }
@@ -105,6 +123,16 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         for n in notes where n.isOpen && windows[n.id] == nil { open(n.id, activate: false) }
     }
 
+    /// A saved frame that no longer touches any screen (e.g. a monitor was unplugged) is replaced, keeping its size.
+    private func onScreen(_ rect: CGRect?) -> CGRect? {
+        guard let rect else { return nil }
+        let grip = rect.insetBy(dx: min(60, rect.width / 3), dy: min(40, rect.height / 3))
+        if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(grip) }) { return rect }
+        var moved = cascadeFrame()
+        moved.size = rect.size
+        return moved
+    }
+
     private func cascadeFrame() -> CGRect {
         let screen = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let offset = CGFloat(windows.count % 8) * 28
@@ -119,6 +147,7 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         if windows[id] != nil {
             windows[id] = nil
             store.update(id) { $0.isOpen = false }
+            store.deleteIfEmpty(id)
         }
     }
 

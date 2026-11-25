@@ -3,7 +3,22 @@
 All notable changes to Sticco are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.1.2] - 2026-11-26
+
+### Added
+- Sticco tells you when a new version is out (it checks GitHub once a day; turn it off in Settings → General).
+
+### Fixed
+- Your notes are never replaced by an empty list. If the notes file can't be read, Sticco leaves it untouched,
+  saves a copy next to it, stops saving and tells you.
+- A notes file saved by a newer Sticco opens without saving changes, so nothing the newer version wrote is lost.
+- Opening a second copy of Sticco (for example one still inside the DMG) hands over to the copy already running
+  instead of both writing the same file.
+- A new note puts the cursor in its subtitle, and Return moves on to the body.
+- "Show All Stickies" brings back only the notes "Hide All" put away, not every note you ever closed.
+- Notes closed without any content are removed instead of piling up in the dashboard.
+- A note saved on a display that's no longer connected opens on screen.
+- "Quit Sticco" in the menu bar is translated.
 
 ### Changed
 - Clicking Sticco in the Dock brings the notes on your desktop to the front. The dashboard opens from the Dock only
@@ -40,5 +55,6 @@ First release.
 - Glass, Paper, Ink and Pop themes, custom themes via `theme.json`, and six font styles.
 - English, 한국어 and 日本語.
 
+[0.1.2]: https://github.com/tail-s/sticco/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/tail-s/sticco/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tail-s/sticco/releases/tag/v0.1.0

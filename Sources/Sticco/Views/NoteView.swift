@@ -10,6 +10,7 @@ struct NoteView: View {
     @State private var editing = false
     @State private var showAlarm = false
     @FocusState private var bodyFocused: Bool
+    @FocusState private var titleFocused: Bool
 
     var body: some View {
         if let note = store.note(noteID) {
@@ -17,6 +18,9 @@ struct NoteView: View {
             content(note, ctx)
                 .padding(NoteBackground.insets(ctx.style))
                 .environment(\.locale, ctx.language.locale)
+                .onAppear {
+                    if NoteWindowManager.shared.takeFocusRequest(noteID) { DispatchQueue.main.async { titleFocused = true } }
+                }
         }
     }
 
@@ -93,6 +97,9 @@ struct NoteView: View {
     private func titleField(_ ctx: ThemeContext) -> some View {
         TextField(ctx.s.titlePlaceholder, text: binding(\.title))
             .textFieldStyle(.plain)
+            .focused($titleFocused)
+            // Return in the subtitle continues in the body. Deferred so an IME commits its text first.
+            .onSubmit { DispatchQueue.main.async { editing = true; DispatchQueue.main.async { bodyFocused = true } } }
             .font(ctx.font(ctx.style.titleSize, .bold))
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: .infinity, alignment: .leading)

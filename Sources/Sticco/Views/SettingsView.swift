@@ -102,6 +102,10 @@ struct SettingsPaneView: View {
                     }
                     .labelsHidden().fixedSize()
                 }
+                Divider().padding(.leading, 14)
+                SettingsRow(s.checkUpdates) {
+                    Toggle("", isOn: $settings.checkForUpdates).toggleStyle(.switch).labelsHidden()
+                }
             }
             Text(s.notifyPermission).font(.footnote).foregroundStyle(.secondary)
         }
@@ -175,6 +179,9 @@ struct SettingsPaneView: View {
             Text("Sticco").font(.system(size: 28, weight: .heavy, design: .rounded))
             Text("\(s.version) \(version)").foregroundStyle(.secondary)
             Link(s.viewSource, destination: URL(string: "https://github.com/tail-s/sticco")!)
+            if let release = UpdateChecker.shared.latest {
+                Link(s.updateAvailable(release.version), destination: release.url).font(.headline)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 30)
