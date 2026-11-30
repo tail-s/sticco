@@ -45,6 +45,7 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         let w = NoteWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
         w.noteID = id
+        w.title = windowTitle(note)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { w.standardWindowButton(b)?.isHidden = true }
@@ -112,6 +113,16 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         w.hasShadow = style.shadow == .soft
     }
 
+    /// Never drawn on the sticky, but it names the window in the Window menu, Mission Control and VoiceOver.
+    /// Names the sticky for the Window menu, the Dock and VoiceOver; capped so a pasted paragraph doesn't become a menu item.
+    private func windowTitle(_ note: Note) -> String {
+        let title = note.title.trimmingCharacters(in: .whitespaces)
+        let raw = !title.isEmpty ? title
+            : note.lines.first { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }?.text ?? settings.strings.untitled
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        return t.count > 60 ? String(t.prefix(60)) + "…" : t
+    }
+
     private func reconcile(_ notes: [Note]) {
         let byID = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
         for (id, w) in windows {
@@ -119,6 +130,8 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
             if !n.isOpen { windows[id] = nil; w.close(); continue }
             let level: NSWindow.Level = n.keepOnTop ? .floating : .normal
             if w.level != level { w.level = level }
+            let title = windowTitle(n)
+            if w.title != title { w.title = title }
         }
         for n in notes where n.isOpen && windows[n.id] == nil { open(n.id, activate: false) }
     }

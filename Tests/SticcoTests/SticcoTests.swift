@@ -81,3 +81,88 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertEqual(UpdateChecker.clean("v0.1.3"), "0.1.3")
     }
 }
+
+final class AlarmTests: XCTestCase {
+    func testPassedOneOffAlarmIsExpiredAndRefreshedWhenSwitchedOn() {
+        var alarm = Alarm()
+        alarm.date = Date().addingTimeInterval(-3600)
+        XCTAssertTrue(alarm.isExpired)
+        alarm.setOn(true)
+        XCTAssertTrue(alarm.isOn)
+        XCTAssertFalse(alarm.isExpired)
+        XCTAssertGreaterThan(alarm.date, Date())
+    }
+
+    func testFutureAndRepeatingAlarmsKeepTheirTime() {
+        var future = Alarm()
+        let date = Date().addingTimeInterval(7200)
+        future.date = date
+        future.setOn(true)
+        XCTAssertEqual(future.date, date)
+
+        var daily = Alarm()
+        let past = Date().addingTimeInterval(-7200)
+        daily.date = past
+        daily.repeatRule = .daily
+        XCTAssertFalse(daily.isExpired)
+        daily.setOn(true)
+        XCTAssertEqual(daily.date, past)
+    }
+
+    func testNextFullHourIsTheComingHour() {
+        let next = Alarm.nextFullHour()
+        XCTAssertGreaterThan(next.timeIntervalSinceNow, 0)
+        XCTAssertLessThanOrEqual(next.timeIntervalSinceNow, 3660)
+        XCTAssertEqual(Calendar.current.dateComponents([.minute, .second], from: next), DateComponents(minute: 0, second: 0))
+    }
+
+    func testRepeatingAlarmTurnedOneOffMovesToItsNextTime() {
+        var alarm = Alarm()
+        let lastWeek = Date().addingTimeInterval(-7 * 86_400)
+        alarm.date = lastWeek
+        alarm.repeatRule = .daily
+        alarm.isOn = true
+        alarm.setRepeat(.never)
+        XCTAssertFalse(alarm.isExpired)
+        let cal = Calendar.current
+        // "Within a day" on the calendar: the day the clocks go back is 25 hours long.
+        XCTAssertLessThanOrEqual(alarm.date, cal.date(byAdding: .day, value: 1, to: Date()) ?? .distantFuture)
+        XCTAssertEqual(cal.dateComponents([.hour, .minute], from: alarm.date), cal.dateComponents([.hour, .minute], from: lastWeek))
+
+        var off = Alarm()
+        off.date = lastWeek
+        off.repeatRule = .daily
+        off.setRepeat(.never)
+        XCTAssertEqual(off.date, lastWeek)
+    }
+
+    func testSwitchingOffKeepsTheDate() {
+        var alarm = Alarm()
+        let past = Date().addingTimeInterval(-60)
+        alarm.date = past
+        alarm.setOn(false)
+        XCTAssertFalse(alarm.isOn)
+        XCTAssertEqual(alarm.date, past)
+    }
+}
+
+final class LanguageTests: XCTestCase {
+    func testLocaleUsesTheAppLanguage() {
+        for language in AppLanguage.allCases {
+            XCTAssertEqual(language.locale.language.languageCode?.identifier, language.rawValue)
+            XCTAssertEqual(language.locale.region, Locale.current.region)
+            XCTAssertEqual(language.locale.hourCycle, Locale.current.hourCycle)
+        }
+    }
+
+    func testConfirmationStringsFillTheirPlaceholders() {
+        for language in AppLanguage.allCases {
+            let s = language.strings
+            XCTAssertTrue(s.deleteConfirm("Groceries").contains("Groceries"))
+            XCTAssertTrue(s.removeStage("Waiting").contains("Waiting"))
+            let body = s.removeStageBody(count: 3, target: "Done")
+            XCTAssertTrue(body.contains("3") && body.contains("Done"))
+            XCTAssertFalse(body.contains("{"))
+        }
+    }
+}

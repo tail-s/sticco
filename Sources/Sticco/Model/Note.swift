@@ -18,8 +18,30 @@ struct Alarm: Codable, Equatable {
 
     static func nextFullHour() -> Date {
         let cal = Calendar.current
-        let next = cal.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
-        return cal.date(bySetting: .minute, value: 0, of: next) ?? next
+        // A minute of margin, so an alarm armed at 14:59:30 is not due seconds later.
+        let now = Date().addingTimeInterval(60)
+        let start = cal.dateInterval(of: .hour, for: now)?.start ?? now
+        return cal.date(byAdding: .hour, value: 1, to: start) ?? now.addingTimeInterval(3600)
+    }
+
+    /// A one-off alarm whose time has passed can never fire.
+    var isExpired: Bool { repeatRule == .never && date <= Date() }
+    /// The date to show or arm: a passed one-off date is replaced by the next full hour.
+    var freshDate: Date { isExpired ? Alarm.nextFullHour() : date }
+    /// Switching an alarm on never arms a time that has already passed.
+    mutating func setOn(_ on: Bool) {
+        if on { date = freshDate }
+        isOn = on
+    }
+    /// Turning an armed repeating alarm into a one-off keeps its time (and weekday) but never leaves it on a day that has passed.
+    mutating func setRepeat(_ rule: RepeatRule) {
+        let old = repeatRule
+        repeatRule = rule
+        guard isOn, isExpired else { return }
+        let cal = Calendar.current
+        var next = cal.dateComponents([.hour, .minute], from: date)
+        if old == .weekly { next.weekday = cal.component(.weekday, from: date) }
+        date = cal.nextDate(after: Date(), matching: next, matchingPolicy: .nextTime) ?? Alarm.nextFullHour()
     }
 }
 

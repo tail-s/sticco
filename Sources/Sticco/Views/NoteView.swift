@@ -9,6 +9,8 @@ struct NoteView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var editing = false
     @State private var showAlarm = false
+    @State private var menuHover = false
+    @ObservedObject private var scrollers = ScrollerStyle.shared
     @FocusState private var bodyFocused: Bool
     @FocusState private var titleFocused: Bool
 
@@ -31,15 +33,17 @@ struct NoteView: View {
         let stage = store.stage(note.stageID)
         let stageIndex = store.stages.firstIndex(of: stage) ?? 0
         let progress = note.checklist
+        // System-drawn controls (switch, placeholder, caret) follow the note's ink, not the Mac's appearance:
+        // Pop keeps bright notes in dark mode and has a dark one in light mode.
+        let surface: ColorScheme = colors.ink.isDark ? .light : .dark
+        // An always-visible scroll bar would cut an opaque system track through the note.
+        let indicators: ScrollIndicatorVisibility = scrollers.legacy ? .never : .automatic
 
         return VStack(alignment: .leading, spacing: 0) {
             titlebar(note, ctx, colors)
 
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { titleField(ctx); stageButton(ctx, stage, stageIndex, ink) }
-                VStack(alignment: .leading, spacing: 6) { titleField(ctx); stageButton(ctx, stage, stageIndex, ink) }
-            }
-            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 8)
+            TitleRow { titleField(ctx).environment(\.colorScheme, surface); stageButton(ctx, stage, stageIndex, ink) }
+                .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 8)
 
             if st.progressBar && progress.total > 0 {
                 GeometryReader { geo in
@@ -56,29 +60,36 @@ struct NoteView: View {
                     TextEditor(text: binding(\.body))
                         .font(ctx.font(st.bodySize))
                         .scrollContentBackground(.hidden)
+                        .scrollIndicators(indicators)
                         .focused($bodyFocused)
                         .onExitCommand { editing = false }
                         .padding(.horizontal, 9)
+                        .environment(\.colorScheme, surface)
                 } else {
-                    ScrollView {
-                        Group {
-                            if note.body.isEmpty {
-                                Text(ctx.s.bodyHint).font(ctx.font(st.bodySize)).opacity(0.5)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                NoteLinesView(note: note, ctx: ctx, ink: ink) { store.toggleCheck(noteID, line: $0) }
+                    // The whole body area starts editing, not just the lines of text in it.
+                    GeometryReader { geo in
+                        ScrollView {
+                            Group {
+                                if note.body.isEmpty {
+                                    Text(ctx.s.bodyHint).font(ctx.font(st.bodySize)).opacity(0.5)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                } else {
+                                    NoteLinesView(note: note, ctx: ctx, ink: ink) { store.toggleCheck(noteID, line: $0) }
+                                }
                             }
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { editing = true; DispatchQueue.main.async { bodyFocused = true } }
                         }
-                        .padding(.horizontal, 14)
-                        .contentShape(Rectangle())
-                        .onTapGesture { editing = true; DispatchQueue.main.async { bodyFocused = true } }
+                        .scrollIndicators(indicators)
                     }
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .onChange(of: bodyFocused) { _, focused in if !focused { editing = false } }
 
-            footer(note, ctx, ink)
+            footer(note, ctx, ink, surface)
         }
         .foregroundStyle(ink)
         .tint(ctx.palette.chrome.accent.color)
@@ -101,17 +112,18 @@ struct NoteView: View {
             // Return in the subtitle continues in the body. Deferred so an IME commits its text first.
             .onSubmit { DispatchQueue.main.async { editing = true; DispatchQueue.main.async { bodyFocused = true } } }
             .font(ctx.font(ctx.style.titleSize, .bold))
-            .fixedSize(horizontal: true, vertical: false)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // TitleRow caps the field at the note's width: at rest a longer subtitle ends in an ellipsis.
+            .truncationMode(.tail)
     }
 
     private func stageButton(_ ctx: ThemeContext, _ stage: Stage, _ index: Int, _ ink: Color) -> some View {
         Button { store.cycleStage(noteID) } label: {
             StageBadge(style: ctx.style.stage, label: ctx.stageName(stage), color: ctx.palette.stage(stage),
                        ink: ink, index: index, count: store.stages.count)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .help(ctx.s.stage)
         .contextMenu { stageMenu(ctx) }
     }
@@ -119,17 +131,24 @@ struct NoteView: View {
     private func titlebar(_ note: Note, _ ctx: ThemeContext, _ colors: NoteColors) -> some View {
         let st = ctx.style
         let ink = colors.ink.color
-        return HStack(spacing: 10) {
+        // Hover chips echo the note's corners: square in Ink, round in Pop.
+        let radius = min(st.cornerRadius / 2, 11)
+        let chrome = NoteChromeButtonStyle(ink: ink, radius: radius)
+        return HStack(spacing: 0) {
             if st.titlebar == .bar {
                 Rectangle().fill((colors.swatch ?? colors.bg).opaque).frame(width: 10, height: 10)
                     .overlay(Rectangle().strokeBorder(ink, lineWidth: 1))
+                    .padding(.leading, 7)
             }
-            if st.titlebar == .compact { closeButton(ctx) }
+            if st.titlebar == .compact { closeButton(ctx).buttonStyle(chrome) }
             Spacer()
             Button { store.update(noteID) { $0.keepOnTop.toggle() } } label: {
                 Image(systemName: note.keepOnTop ? "pin.fill" : "pin")
             }
+            .buttonStyle(NoteChromeButtonStyle(ink: ink, active: note.keepOnTop, radius: radius))
             .help(ctx.s.keepOnTop)
+            .accessibilityLabel(ctx.s.keepOnTop)
+            .accessibilityValue(note.keepOnTop ? ctx.s.alarmOn : ctx.s.alarmOff)
             Menu {
                 Picker(ctx.s.color, selection: binding(\.color)) {
                     ForEach(NoteColor.allCases) { Text(ctx.s.colorNames[$0] ?? $0.rawValue).tag($0) }
@@ -139,16 +158,24 @@ struct NoteView: View {
                 }
                 Divider()
                 Button(ctx.s.dashboard) { AppActions.openDashboard() }
-                Button(ctx.s.delete, role: .destructive) { store.delete(noteID) }
-            } label: { Image(systemName: "ellipsis") }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                Button(ctx.s.delete, role: .destructive) { AppActions.confirmDelete(noteID) }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: NoteChromeButtonStyle.slot.width, height: NoteChromeButtonStyle.slot.height).contentShape(Rectangle())
+            }
+            // A plain button menu draws its label in the note's ink like its neighbours; the hover chip is added by hand.
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .background(NoteChromeButtonStyle.chip(ink, opacity: menuHover ? 0.1 : 0, radius: radius))
+            .onHover { menuHover = $0 }
             .help(ctx.s.more)
-            if st.titlebar != .compact { closeButton(ctx) }
+            .accessibilityLabel(ctx.s.more)
+            if st.titlebar != .compact { closeButton(ctx).buttonStyle(chrome) }
         }
-        .buttonStyle(.plain)
         .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(ink.opacity(0.6))
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 5)
+        // The compact bar keeps the slightly wider right margin its menu has always had.
+        .padding(.trailing, st.titlebar == .compact ? 4 : 0)
         .frame(height: 26)
         .background(titlebarBackground(st, colors))
     }
@@ -168,6 +195,7 @@ struct NoteView: View {
     private func closeButton(_ ctx: ThemeContext) -> some View {
         Button { NoteWindowManager.shared.close(noteID) } label: { Image(systemName: "xmark") }
             .help(ctx.s.closeSticky)
+            .accessibilityLabel(ctx.s.closeSticky)
     }
 
     @ViewBuilder
@@ -177,24 +205,40 @@ struct NoteView: View {
         }
     }
 
-    private func footer(_ note: Note, _ ctx: ThemeContext, _ ink: Color) -> some View {
+    private func footer(_ note: Note, _ ctx: ThemeContext, _ ink: Color, _ surface: ColorScheme) -> some View {
         let progress = note.checklist
         return HStack(spacing: 8) {
-            Button { showAlarm.toggle() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: note.alarm.isOn ? "bell.fill" : "bell")
-                    Text(note.alarm.isOn ? AlarmText.label(note.alarm, ctx.language) : ctx.s.alarm).lineLimit(1)
+            // Re-checked every minute: the day word stays right and the bell is struck out when a one-off alarm's time passes.
+            TimelineView(.everyMinute) { _ in
+                let passed = note.alarm.isOn && note.alarm.isExpired
+                let label = note.alarm.isOn ? AlarmText.label(note.alarm, ctx.language) : ctx.s.alarm
+                Button { showAlarm.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: !note.alarm.isOn ? "bell" : passed ? "bell.slash" : "bell.fill")
+                        Text(label).lineLimit(1).strikethrough(passed)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .help(passed ? "\(label) – \(ctx.s.alarmPassed)" : label)
+                .accessibilityValue(passed ? ctx.s.alarmPassed : "")
             }
-            .buttonStyle(.plain)
             .popover(isPresented: $showAlarm, arrowEdge: .bottom) {
                 AlarmEditor(noteID: noteID).environmentObject(store).environmentObject(settings)
             }
+            // Switching on a one-off alarm whose time has passed moves it to the next full hour; show the editor to confirm it.
+            Toggle(ctx.s.alarm, isOn: Binding(get: { note.alarm.isOn }, set: { on in
+                let stale = on && note.alarm.isExpired
+                store.setAlarm(noteID, on: on)
+                if stale { showAlarm = true }
+            }))
+            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+            .environment(\.colorScheme, surface)
+            .help("\(ctx.s.alarm): \(note.alarm.isOn ? ctx.s.alarmOn : ctx.s.alarmOff)")
             Spacer(minLength: 4)
             if progress.total > 0 && !ctx.style.progressBar {
                 Text("\(progress.done)/\(progress.total)").monospacedDigit().help(ctx.s.progress(progress.done, progress.total))
             }
-            Toggle(ctx.s.alarm, isOn: binding(\.alarm.isOn)).toggleStyle(.switch).controlSize(.mini).labelsHidden()
         }
         .font(.system(size: 11.5, weight: .medium))
         .foregroundStyle(ink.opacity(0.75))

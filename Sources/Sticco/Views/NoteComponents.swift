@@ -21,7 +21,25 @@ struct ThemeContext {
     func font(_ size: Double, _ weight: NSFont.Weight = .regular) -> Font {
         FontKit.font(theme: fontThemeID, size: size, weight: weight, language: language)
     }
-    func stageName(_ stage: Stage) -> String { stage.customName ?? s.stageNames[stage.id] ?? stage.id }
+    /// A stage renamed to nothing falls back to its built-in (or generic) name instead of showing blank.
+    func stageName(_ stage: Stage) -> String {
+        if let name = stage.customName, !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
+        return s.stageNames[stage.id] ?? s.newStageName
+    }
+}
+
+/// The system scroll bar style, observable: AppKit only settles it a moment after launch and changes it when a mouse is plugged in.
+@MainActor
+final class ScrollerStyle: ObservableObject {
+    static let shared = ScrollerStyle()
+    @Published private(set) var legacy = NSScroller.preferredScrollerStyle == .legacy
+    private var token: NSObjectProtocol?
+
+    private init() {
+        token = NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.legacy = NSScroller.preferredScrollerStyle == .legacy }
+        }
+    }
 }
 
 struct VisualEffectBlur: NSViewRepresentable {
@@ -90,7 +108,7 @@ struct StageBadge: View {
                 .font(.system(size: 10.5, weight: .bold, design: .monospaced)).tracking(1)
                 .lineLimit(1)
                 .padding(.horizontal, 6).padding(.vertical, 2)
-                .foregroundStyle(filled ? Color.white : color)
+                .foregroundStyle(filled ? color.onFill : color)
                 .background(RoundedRectangle(cornerRadius: 3).fill(filled ? color : color.opacity(0.1)))
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: index == 0 ? [3, 2] : [])))
                 .rotationEffect(.degrees(-3))
@@ -125,6 +143,76 @@ struct StageBadge: View {
     }
 }
 
+/// Titlebar icon button: a 26x22pt click target with a hover/pressed chip; `active` marks a switched-on state (pinned).
+struct NoteChromeButtonStyle: ButtonStyle {
+    static let slot = CGSize(width: 26, height: 22)
+    let ink: Color
+    var active = false
+    var radius: CGFloat = 6
+
+    func makeBody(configuration: Configuration) -> some View {
+        Chip(configuration: configuration, ink: ink, active: active, radius: radius)
+    }
+
+    /// The highlight behind an icon, a little narrower than its click target so neighbouring chips never touch.
+    static func chip(_ ink: Color, opacity: Double, radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(ink.opacity(opacity)).padding(.horizontal, 2)
+    }
+
+    private struct Chip: View {
+        let configuration: ButtonStyleConfiguration
+        let ink: Color
+        let active: Bool
+        let radius: CGFloat
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .frame(width: NoteChromeButtonStyle.slot.width, height: NoteChromeButtonStyle.slot.height)
+                .foregroundStyle(active ? ink : ink.opacity(0.6))
+                .background(NoteChromeButtonStyle.chip(ink, opacity: configuration.isPressed ? 0.2 : hovering || active ? 0.1 : 0, radius: radius))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Subtitle and stage badge: one row on a shared baseline when both fit, otherwise stacked.
+/// The subtitle hugs its text (the gap beside it still drags the window) but never grows past the note.
+struct TitleRow: Layout {
+    var spacing: CGFloat = 8
+    var stackSpacing: CGFloat = 6
+
+    private func metrics(_ subviews: Subviews) -> (title: ViewDimensions, badge: ViewDimensions, ascent: CGFloat) {
+        let title = subviews[0].dimensions(in: .unspecified), badge = subviews[1].dimensions(in: .unspecified)
+        return (title, badge, max(title[.firstTextBaseline], badge[.firstTextBaseline]))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let m = metrics(subviews)
+        let natural = m.title.width + spacing + m.badge.width
+        let width = proposal.width ?? natural
+        let row = m.ascent + max(m.title.height - m.title[.firstTextBaseline], m.badge.height - m.badge[.firstTextBaseline])
+        return CGSize(width: width, height: natural <= width ? row : m.title.height + stackSpacing + m.badge.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let m = metrics(subviews)
+        let title = ProposedViewSize(width: min(m.title.width, bounds.width), height: m.title.height)
+        if m.title.width + spacing + m.badge.width <= bounds.width {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + m.ascent - m.title[.firstTextBaseline]), proposal: title)
+            subviews[1].place(at: CGPoint(x: bounds.maxX - m.badge.width, y: bounds.minY + m.ascent - m.badge[.firstTextBaseline]), proposal: .unspecified)
+        } else {
+            subviews[0].place(at: bounds.origin, proposal: title)
+            // Stacked, a long stage name is capped at the note width as well (its text truncates).
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + m.title.height + stackSpacing),
+                              proposal: ProposedViewSize(width: min(m.badge.width, bounds.width), height: m.badge.height))
+        }
+    }
+}
+
 struct CheckBox: View {
     let style: NoteStyle.CheckboxStyle
     let done: Bool
@@ -143,13 +231,13 @@ struct CheckBox: View {
             Circle().strokeBorder(done ? accent : ink.opacity(0.5), lineWidth: 1.3)
                 .background(Circle().fill(done ? accent : .clear))
                 .frame(width: side, height: side)
-                .overlay(done ? Image(systemName: "checkmark").font(.system(size: side * 0.55, weight: .bold)).foregroundStyle(.white) : nil)
+                .overlay(done ? Image(systemName: "checkmark").font(.system(size: side * 0.55, weight: .bold)).foregroundStyle(accent.onFill) : nil)
         case .bracket:
             Text(done ? "[x]" : "[ ]").font(.system(size: size * 0.95, weight: .semibold, design: .monospaced))
         case .chunky:
             RoundedRectangle(cornerRadius: 6).fill(done ? ink : ink.opacity(0.14))
                 .frame(width: side, height: side)
-                .overlay(done ? Image(systemName: "checkmark").font(.system(size: side * 0.55, weight: .black)).foregroundStyle(Color.white) : nil)
+                .overlay(done ? Image(systemName: "checkmark").font(.system(size: side * 0.55, weight: .black)).foregroundStyle(ink.onFill) : nil)
         }
     }
 }
@@ -165,17 +253,23 @@ struct NoteLinesView: View {
         let st = ctx.style
         VStack(alignment: .leading, spacing: 5) {
             ForEach(note.lines) { line in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if st.lineNumbers {
                         Text("\(line.id + 1)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(ink.opacity(0.45))
-                            .frame(width: 16, alignment: .trailing).padding(.top, 2)
+                            .frame(width: 16, alignment: .trailing)
                     }
                     switch line.kind {
                     case .check(let done):
+                        // The padding pair widens the click target by 4pt a side without moving the row.
                         Button { onToggle(line.id) } label: {
                             CheckBox(style: st.checkbox, done: done, ink: ink, accent: ctx.palette.chrome.accent.color, size: st.bodySize + 1)
+                                .padding(4).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).padding(.top, st.checkbox == .bracket ? 0 : 1)
+                        .buttonStyle(.plain).padding(-4)
+                        // A drawn box has no baseline: sit it on the text line whatever the font's metrics are.
+                        .alignmentGuide(.firstTextBaseline) { d in st.checkbox == .bracket ? d[.firstTextBaseline] : d[.bottom] - d.height * 0.2 }
+                        .accessibilityLabel(line.text)
+                        .accessibilityAddTraits(done ? [.isToggle, .isSelected] : .isToggle)
                         Text(line.text).strikethrough(done).opacity(done ? 0.55 : 1)
                     case .bullet:
                         Text(st.bullet).frame(width: st.checkbox == .chunky ? 20 : 15)
@@ -195,23 +289,34 @@ struct AlarmEditor: View {
     let noteID: UUID
     @EnvironmentObject var store: NoteStore
     @EnvironmentObject var settings: AppSettings
+    @ObservedObject private var alarms = AlarmScheduler.shared
 
     var body: some View {
         let s = settings.strings
         let note = store.note(noteID) ?? Note()
-        let bind = { (kp: WritableKeyPath<Alarm, Bool>) in
-            Binding(get: { note.alarm[keyPath: kp] }, set: { v in store.update(noteID) { $0.alarm[keyPath: kp] = v } })
-        }
         Form {
-            Toggle(s.alarm, isOn: bind(\.isOn))
+            Toggle(s.alarm, isOn: Binding(get: { note.alarm.isOn }, set: { store.setAlarm(noteID, on: $0) }))
+            // An alarm that is off offers the time it would get when switched on, never one that has passed.
             DatePicker(note.alarm.repeatRule == .never ? s.date : s.time,
-                       selection: Binding(get: { note.alarm.date }, set: { v in store.update(noteID) { $0.alarm.date = v; $0.alarm.isOn = true } }),
+                       selection: Binding(get: { note.alarm.isOn ? note.alarm.date : note.alarm.freshDate },
+                                          set: { v in store.update(noteID) { $0.alarm.date = v; $0.alarm.isOn = true } }),
                        displayedComponents: note.alarm.repeatRule == .never ? [.date, .hourAndMinute] : [.hourAndMinute])
-            Picker(s.repeatLabel, selection: Binding(get: { note.alarm.repeatRule }, set: { v in store.update(noteID) { $0.alarm.repeatRule = v } })) {
+            Picker(s.repeatLabel, selection: Binding(get: { note.alarm.repeatRule }, set: { store.setAlarmRepeat(noteID, $0) })) {
                 ForEach(RepeatRule.allCases) { Text(s.repeatNames[$0] ?? $0.rawValue).tag($0) }
+            }
+            // With notifications switched off for Sticco an armed alarm would stay silent, so say so here.
+            if alarms.denied && note.alarm.isOn {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(s.notifyPermission, systemImage: "bell.slash").foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(s.openSystemSettings) { NSWorkspace.shared.open(AlarmScheduler.notificationSettingsURL) }
+                        .buttonStyle(.link)
+                }
+                .font(.footnote)
             }
         }
         .formStyle(.grouped)
+        .task(id: note.alarm.isOn) { await alarms.refreshDenied() }
         .environment(\.locale, settings.language.locale)
         .frame(width: 300)
     }

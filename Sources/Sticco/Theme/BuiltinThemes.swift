@@ -1,4 +1,4 @@
-/// The four built-in themes, written in the same theme.json format user themes use.
+/// The five built-in themes, written in the same theme.json format user themes use.
 enum BuiltinThemes {
     static let json: [String] = [standard, glass, paper, ink, pop]
 
@@ -12,9 +12,9 @@ enum BuiltinThemes {
                 "stage": "pill", "checkbox": "round", "bullet": "•", "titleSize": 17, "bodySize": 14 },
       "light": {
         "notes": {
-          "yellow": { "bg": "#FFF3B0", "ink": "#1F1A05" }, "peach": { "bg": "#FFDCCB", "ink": "#2A1208" },
-          "mint": { "bg": "#D2F2E0", "ink": "#0B2416" }, "sky": { "bg": "#D6E8FF", "ink": "#0A1E33" },
-          "lilac": { "bg": "#E7DDFF", "ink": "#1E1236" }, "graphite": { "bg": "#E6E6EA", "ink": "#1C1C1F" }
+          "yellow": { "bg": "#FFF3B0", "ink": "#1F1A05", "swatch": "#E9C13A" }, "peach": { "bg": "#FFDCCB", "ink": "#2A1208", "swatch": "#F0906A" },
+          "mint": { "bg": "#D2F2E0", "ink": "#0B2416", "swatch": "#4FB583" }, "sky": { "bg": "#D6E8FF", "ink": "#0A1E33", "swatch": "#4C93E6" },
+          "lilac": { "bg": "#E7DDFF", "ink": "#1E1236", "swatch": "#9477E0" }, "graphite": { "bg": "#E6E6EA", "ink": "#1C1C1F", "swatch": "#8A8A93" }
         },
         "stages": { "todo": "#5E5F66", "doing": "#1F63D0", "done": "#1A7D45", "custom": "#7E3DB8" },
         "chrome": { "window": "#F6F6F8", "sidebar": "#ECECF0", "card": "#FFFFFF", "text": "#1D1D1F",
@@ -22,9 +22,9 @@ enum BuiltinThemes {
       },
       "dark": {
         "notes": {
-          "yellow": { "bg": "#4D4419", "ink": "#FFF6CF" }, "peach": { "bg": "#4F2E22", "ink": "#FFE6DA" },
-          "mint": { "bg": "#1D4231", "ink": "#DAF7E7" }, "sky": { "bg": "#1C3552", "ink": "#DCEBFF" },
-          "lilac": { "bg": "#372A52", "ink": "#ECE3FF" }, "graphite": { "bg": "#36363C", "ink": "#F0F0F3" }
+          "yellow": { "bg": "#4D4419", "ink": "#FFF6CF", "swatch": "#E6C65A" }, "peach": { "bg": "#4F2E22", "ink": "#FFE6DA", "swatch": "#F09A7A" },
+          "mint": { "bg": "#1D4231", "ink": "#DAF7E7", "swatch": "#63C795" }, "sky": { "bg": "#1C3552", "ink": "#DCEBFF", "swatch": "#6AACFF" },
+          "lilac": { "bg": "#372A52", "ink": "#ECE3FF", "swatch": "#AC95F0" }, "graphite": { "bg": "#36363C", "ink": "#F0F0F3", "swatch": "#9D9DA6" }
         },
         "stages": { "todo": "#A9AAB2", "doing": "#6AACFF", "done": "#5CD08E", "custom": "#C796F2" },
         "chrome": { "window": "#1E1E22", "sidebar": "#26262B", "card": "#2C2C31", "text": "#F2F2F5",
@@ -43,9 +43,9 @@ enum BuiltinThemes {
                 "stage": "pill", "checkbox": "round", "bullet": "•", "titleSize": 17, "bodySize": 14 },
       "light": {
         "notes": {
-          "yellow": { "bg": "#FFF1A66B", "ink": "#1F1A05" }, "peach": { "bg": "#FFD6C46B", "ink": "#2A1208" },
-          "mint": { "bg": "#C9F2DC6B", "ink": "#0B2416" }, "sky": { "bg": "#CFE4FF6B", "ink": "#0A1E33" },
-          "lilac": { "bg": "#E3D8FF6B", "ink": "#1E1236" }, "graphite": { "bg": "#E2E2E76B", "ink": "#1C1C1F" }
+          "yellow": { "bg": "#FFF1A66B", "ink": "#1F1A05", "swatch": "#E9C13A" }, "peach": { "bg": "#FFD6C46B", "ink": "#2A1208", "swatch": "#F0906A" },
+          "mint": { "bg": "#C9F2DC6B", "ink": "#0B2416", "swatch": "#4FB583" }, "sky": { "bg": "#CFE4FF6B", "ink": "#0A1E33", "swatch": "#4C93E6" },
+          "lilac": { "bg": "#E3D8FF6B", "ink": "#1E1236", "swatch": "#9477E0" }, "graphite": { "bg": "#E2E2E76B", "ink": "#1C1C1F", "swatch": "#8A8A93" }
         },
         "stages": { "todo": "#5E5F66", "doing": "#1F63D0", "done": "#1A7D45", "custom": "#7E3DB8" },
         "chrome": { "window": "#F6F6F8", "sidebar": "#ECECF0", "card": "#FFFFFF", "text": "#1D1D1F",
@@ -53,9 +53,9 @@ enum BuiltinThemes {
       },
       "dark": {
         "notes": {
-          "yellow": { "bg": "#5A4E1A8C", "ink": "#FFF6CF" }, "peach": { "bg": "#5C33248C", "ink": "#FFE6DA" },
-          "mint": { "bg": "#1F4A358C", "ink": "#DAF7E7" }, "sky": { "bg": "#1E3A5C8C", "ink": "#DCEBFF" },
-          "lilac": { "bg": "#3D2E5C8C", "ink": "#ECE3FF" }, "graphite": { "bg": "#3A3A408C", "ink": "#F0F0F3" }
+          "yellow": { "bg": "#5A4E1A8C", "ink": "#FFF6CF", "swatch": "#E6C65A" }, "peach": { "bg": "#5C33248C", "ink": "#FFE6DA", "swatch": "#F09A7A" },
+          "mint": { "bg": "#1F4A358C", "ink": "#DAF7E7", "swatch": "#63C795" }, "sky": { "bg": "#1E3A5C8C", "ink": "#DCEBFF", "swatch": "#6AACFF" },
+          "lilac": { "bg": "#3D2E5C8C", "ink": "#ECE3FF", "swatch": "#AC95F0" }, "graphite": { "bg": "#3A3A408C", "ink": "#F0F0F3", "swatch": "#9D9DA6" }
         },
         "stages": { "todo": "#A9AAB2", "doing": "#6AACFF", "done": "#5CD08E", "custom": "#C796F2" },
         "chrome": { "window": "#1E1E22", "sidebar": "#26262B", "card": "#2C2C31", "text": "#F2F2F5",
@@ -73,9 +73,9 @@ enum BuiltinThemes {
                 "stage": "stamp", "checkbox": "inked", "bullet": "–", "titleSize": 20, "bodySize": 15 },
       "light": {
         "notes": {
-          "yellow": { "bg": "#FFF1A8", "ink": "#2B2610" }, "peach": { "bg": "#FFD96B", "ink": "#3A1E10" },
-          "mint": { "bg": "#CFEFD9", "ink": "#14301F" }, "sky": { "bg": "#CFE6F7", "ink": "#122838" },
-          "lilac": { "bg": "#E3D7F5", "ink": "#2A1C40" }, "graphite": { "bg": "#D9D4CA", "ink": "#26231E" }
+          "yellow": { "bg": "#FFF1A8", "ink": "#2B2610", "swatch": "#E3BE45" }, "peach": { "bg": "#FFD9BF", "ink": "#3A1E10", "swatch": "#E58F62" },
+          "mint": { "bg": "#CFEFD9", "ink": "#14301F", "swatch": "#5FAE85" }, "sky": { "bg": "#CFE6F7", "ink": "#122838", "swatch": "#5F9BCB" },
+          "lilac": { "bg": "#E3D7F5", "ink": "#2A1C40", "swatch": "#9079C4" }, "graphite": { "bg": "#D9D4CA", "ink": "#26231E", "swatch": "#8F887C" }
         },
         "stages": { "todo": "#4F5F73", "doing": "#A5481A", "done": "#2E7350", "custom": "#6F4596" },
         "chrome": { "window": "#FAF5EA", "sidebar": "#EFE5CF", "card": "#FFFBF2", "text": "#2D271F",
@@ -83,9 +83,9 @@ enum BuiltinThemes {
       },
       "dark": {
         "notes": {
-          "yellow": { "bg": "#4A4120", "ink": "#FBF3D0" }, "peach": { "bg": "#4D3022", "ink": "#FBE3D5" },
-          "mint": { "bg": "#22402F", "ink": "#D8F3E2" }, "sky": { "bg": "#213A4D", "ink": "#D6EAF8" },
-          "lilac": { "bg": "#3A2E4F", "ink": "#E9DFF8" }, "graphite": { "bg": "#3A3631", "ink": "#EDE8DF" }
+          "yellow": { "bg": "#4A4120", "ink": "#FBF3D0", "swatch": "#D8BC5A" }, "peach": { "bg": "#4D3022", "ink": "#FBE3D5", "swatch": "#DE9772" },
+          "mint": { "bg": "#22402F", "ink": "#D8F3E2", "swatch": "#74BD97" }, "sky": { "bg": "#213A4D", "ink": "#D6EAF8", "swatch": "#74A9D1" },
+          "lilac": { "bg": "#3A2E4F", "ink": "#E9DFF8", "swatch": "#A690D6" }, "graphite": { "bg": "#3A3631", "ink": "#EDE8DF", "swatch": "#A8A195" }
         },
         "stages": { "todo": "#A9B6C6", "doing": "#F0A070", "done": "#84C9A2", "custom": "#C3A3E6" },
         "chrome": { "window": "#2A2520", "sidebar": "#221E1A", "card": "#332D27", "text": "#F1E9DA",

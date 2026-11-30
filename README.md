@@ -48,7 +48,7 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 | Create a note | Press **⌥⌘N** anywhere, or click the menu bar icon → **New Note**. Type the subtitle, then press Return to write the note |
 | Write a checklist | Start lines with `[ ]` — click the box to tick it (`[x]`) |
 | Add bullets | Start lines with `- ` |
-| Edit text | Click the note's text; press **Esc** or click elsewhere when you're done |
+| Edit text | Click anywhere in the note; press **Esc** or click elsewhere when you're done |
 | Change the stage | Click the stage label, or right-click it to pick one |
 | Set an alarm | Click the bell at the bottom of the note, choose a time and how often |
 | Keep a note on top | Click the pin |
@@ -56,6 +56,8 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 | Put a note away | Click **×** — it stays in the dashboard, double-click it to bring it back |
 | Bring your notes to the front | Click Sticco in the Dock |
 | Open the dashboard | **⌘0** or the menu bar icon (the Dock opens it when no note is on the desktop) |
+| Find a note | **⌘F** in the dashboard; **Esc** clears the search |
+| Use the dashboard list from the keyboard | **↑ ↓** to move, **Return** to open the note as a sticky, **Delete** to delete it |
 
 When you turn on your first alarm, macOS asks whether Sticco may send notifications. Choose **Allow** so alarms can reach you.
 You can change this later in **System Settings → Notifications → Sticco**.

@@ -13,6 +13,7 @@ enum Snapshot {
         let settings = AppSettings.shared
         let saved = (settings.themeID, settings.language, settings.appearance)
         NoteStore.shared.useSampleData()
+        let sample = NoteStore.shared.notes
         if let lang = args.firstIndex(of: "--lang").flatMap({ AppLanguage(rawValue: args[$0 + 1]) }) { settings.language = lang }
         for theme in ThemeStore.shared.themes {
             for dark in [false, true] {
@@ -20,14 +21,29 @@ enum Snapshot {
                 NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                 let name = "\(theme.id)-\(dark ? "dark" : "light")"
                 render(SampleNotesBoard(), size: CGSize(width: 1040, height: 400), to: dir.appendingPathComponent("\(name)-notes.png"))
-                render(DashboardView(), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("\(name)-dashboard.png"))
+                render(DashboardView(boardOverride: false), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("\(name)-dashboard.png"))
                 DashboardRouter.shared.settingsPane = .appearance
                 render(DashboardView(), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("\(name)-settings.png"))
                 DashboardRouter.shared.settingsPane = nil
+                render(DashboardView(boardOverride: true), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("\(name)-board.png"))
+                render(SampleNotesBoard(noteSize: CGSize(width: 200, height: 220)), size: CGSize(width: 720, height: 280),
+                       to: dir.appendingPathComponent("\(name)-notes-small.png"))
+                // Edge states: a long subtitle, an empty note, a pinned note whose one-off alarm has passed.
+                NoteStore.shared.replaceAll(NoteStore.stateSamples())
+                render(SampleNotesBoard(), size: CGSize(width: 1040, height: 400), to: dir.appendingPathComponent("\(name)-notes-states.png"))
+                NoteStore.shared.replaceAll(sample)
             }
         }
-        DashboardRouter.shared.settingsPane = .general
-        render(DashboardView(), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("settings-general.png"))
+        for pane in SettingsPane.allCases where pane != .appearance {
+            DashboardRouter.shared.settingsPane = pane
+            render(DashboardView(), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("settings-\(pane.rawValue).png"))
+        }
+        DashboardRouter.shared.settingsPane = nil
+        render(DashboardView(boardOverride: false), size: CGSize(width: 900, height: 560), to: dir.appendingPathComponent("dashboard-min-size.png"))
+        render(DashboardView(boardOverride: true), size: CGSize(width: 900, height: 560), to: dir.appendingPathComponent("dashboard-min-size-board.png"))
+        NoteStore.shared.replaceAll([])
+        render(DashboardView(boardOverride: false), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("dashboard-empty.png"))
+        render(DashboardView(boardOverride: true), size: CGSize(width: 1100, height: 680), to: dir.appendingPathComponent("dashboard-empty-board.png"))
         (settings.themeID, settings.language, settings.appearance) = saved
         NSApp.terminate(nil)
         return true
@@ -50,13 +66,14 @@ enum Snapshot {
 
 /// Three sample stickies side by side on a neutral desk.
 private struct SampleNotesBoard: View {
+    var noteSize = CGSize(width: 300, height: 330)
     @EnvironmentObject var store: NoteStore
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
             ForEach(store.notes.prefix(3)) { note in
-                NoteView(noteID: note.id).frame(width: 300, height: 330)
+                NoteView(noteID: note.id).frame(width: noteSize.width, height: noteSize.height)
             }
         }
         .padding(24)
@@ -66,6 +83,22 @@ private struct SampleNotesBoard: View {
 }
 
 extension NoteStore {
+    static func stateSamples() -> [Note] {
+        var long = Note()
+        long.title = "Quarterly planning notes for the whole design team"
+        long.body = "[ ] A line that is long enough to wrap onto a second row in a narrow sticky\n- Short bullet"
+        long.stageID = "todo"; long.color = .sky; long.isOpen = false
+        var empty = Note()
+        empty.color = .peach; empty.isOpen = false
+        var pinned = Note()
+        pinned.title = "Pinned"
+        pinned.body = "[x] Done item\n[ ] Open item\nThe one-off alarm below has passed."
+        pinned.stageID = "done"; pinned.color = .graphite; pinned.keepOnTop = true; pinned.isOpen = false
+        pinned.alarm.isOn = true
+        pinned.alarm.date = Date().addingTimeInterval(-7200)
+        return [long, empty, pinned]
+    }
+
     /// In-memory sample notes for snapshots (saving is disabled afterwards).
     func useSampleData() {
         readOnly = true

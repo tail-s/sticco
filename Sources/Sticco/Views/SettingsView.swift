@@ -23,34 +23,34 @@ struct SettingsPaneView: View {
     @EnvironmentObject var themes: ThemeStore
     @EnvironmentObject var store: NoteStore
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.chrome) private var chrome
+    @ObservedObject private var alarms = AlarmScheduler.shared
     let pane: SettingsPane
 
     var body: some View {
         let s = settings.strings
-        Group {
-            if pane == .stages {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(s.stages).font(.title2.bold()).padding([.horizontal, .top], 24)
-                    StagesSettings()
-                }
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        Text(pane.title(s)).font(.title2.bold())
-                        switch pane {
-                        case .general: general
-                        case .appearance: appearance
-                        default: about
-                        }
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text(pane.title(s)).font(.title2.bold())
+                switch pane {
+                // Form-like panes keep a narrow column, so a label stays next to its control in a wide window.
+                case .general: general.frame(maxWidth: 640, alignment: .leading)
+                case .appearance: appearance
+                case .stages: StagesSettings().frame(maxWidth: 640, alignment: .leading)
+                case .about: about
                 }
             }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.locale, settings.language.locale)
         .onAppear { themes.reload() }
+    }
+
+    /// Fires when the user comes back to Sticco, e.g. from Finder or System Settings.
+    private var activated: NotificationCenter.Publisher {
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     }
 
     // MARK: General
@@ -60,7 +60,7 @@ struct SettingsPaneView: View {
         return VStack(alignment: .leading, spacing: 22) {
             SettingsGroup {
                 SettingsRow(s.language) {
-                    Picker("", selection: $settings.language) {
+                    Picker(s.language, selection: $settings.language) {
                         ForEach(AppLanguage.allCases) { Text($0.nativeName).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -69,23 +69,24 @@ struct SettingsPaneView: View {
             SettingsGroup(title: s.appearanceMode) {
                 HStack(spacing: 18) {
                     ForEach(AppearanceMode.allCases) { mode in
+                        let on = settings.appearance == mode
                         Button { settings.appearance = mode } label: {
                             VStack(spacing: 6) {
                                 AppearanceThumb(mode: mode)
                                     .overlay(RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(settings.appearance == mode ? Color.accentColor : .secondary.opacity(0.3),
-                                                      lineWidth: settings.appearance == mode ? 2.5 : 1))
+                                        .strokeBorder(on ? chrome.accent.color : chrome.separator.color, lineWidth: on ? 2.5 : 1))
                                 Text(mode == .auto ? s.auto : mode == .light ? s.light : s.dark).font(.system(size: 12))
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
                 .padding(14)
             }
             SettingsGroup {
                 SettingsRow(s.openAtLogin) {
-                    Toggle("", isOn: Binding(get: { settings.openAtLogin }, set: { settings.openAtLogin = $0 }))
+                    Toggle(s.openAtLogin, isOn: Binding(get: { settings.openAtLogin }, set: { settings.openAtLogin = $0 }))
                         .toggleStyle(.switch).labelsHidden()
                 }
                 Divider().padding(.leading, 14)
@@ -96,7 +97,7 @@ struct SettingsPaneView: View {
                 }
                 Divider().padding(.leading, 14)
                 SettingsRow(s.alarmSound) {
-                    Picker("", selection: $settings.alarmSound) {
+                    Picker(s.alarmSound, selection: $settings.alarmSound) {
                         Text(s.soundDefault).tag(true)
                         Text(s.soundNone).tag(false)
                     }
@@ -104,11 +105,19 @@ struct SettingsPaneView: View {
                 }
                 Divider().padding(.leading, 14)
                 SettingsRow(s.checkUpdates) {
-                    Toggle("", isOn: $settings.checkForUpdates).toggleStyle(.switch).labelsHidden()
+                    Toggle(s.checkUpdates, isOn: $settings.checkForUpdates).toggleStyle(.switch).labelsHidden()
                 }
             }
-            Text(s.notifyPermission).font(.footnote).foregroundStyle(.secondary)
+            // Only shown when it applies: with notifications turned off, alarms never reach the user.
+            if alarms.denied {
+                HStack {
+                    Label(s.notifyPermission, systemImage: "bell.slash").font(.system(size: 11)).foregroundStyle(chrome.secondary.color)
+                    Spacer()
+                    Button(s.openSystemSettings) { NSWorkspace.shared.open(AlarmScheduler.notificationSettingsURL) }
+                }
+            }
         }
+        .task { await alarms.refreshDenied() }
     }
 
     // MARK: Appearance
@@ -120,38 +129,43 @@ struct SettingsPaneView: View {
         return VStack(alignment: .leading, spacing: 22) {
             HStack(alignment: .top, spacing: 20) {
                 SettingsGroup(title: s.theme) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                    TileGrid(minimum: 150, maximum: 200) {
                         ForEach(themes.themes) { theme in
-                            Button { settings.themeID = theme.id } label: { ThemeTile(theme: theme, selected: theme.id == settings.themeID) }
+                            let on = theme.id == settings.themeID
+                            Button { settings.themeID = theme.id } label: { ThemeTile(theme: theme, selected: on) }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(theme.displayName(lang))
+                                .accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }
                     .padding(12)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(s.preview).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(s.preview).font(.system(size: 12, weight: .semibold)).foregroundStyle(chrome.secondary.color)
                     PreviewNote()
                 }
                 .frame(width: 230)
             }
             HStack {
-                Text(s.themesHint).font(.footnote).foregroundStyle(.secondary)
+                Text(s.themesHint).font(.system(size: 11)).foregroundStyle(chrome.secondary.color)
                 Spacer()
                 Button(s.openThemesFolder) { NSWorkspace.shared.open(ThemeStore.userThemesDirectory) }
             }
             SettingsGroup(title: s.fontTheme) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 10)], spacing: 10) {
+                TileGrid(minimum: 96) {
                     fontTile(id: nil, name: "\(s.themeDefault)", sampleTheme: currentTheme.defaultFontTheme, lang: lang)
                     ForEach(FontTheme.all) { ft in fontTile(id: ft.id, name: s.fontThemeNames[ft.id] ?? ft.id, sampleTheme: ft.id, lang: lang) }
                 }
                 .padding(12)
             }
             HStack {
-                Text(s.fontsHint).font(.footnote).foregroundStyle(.secondary)
+                Text(s.fontsHint).font(.system(size: 11)).foregroundStyle(chrome.secondary.color)
                 Spacer()
                 Button(s.openFontsFolder) { NSWorkspace.shared.open(FontKit.userFontsDirectory) }
             }
         }
+        // A theme folder dropped in Finder shows up as soon as the user returns.
+        .onReceive(activated) { _ in themes.reload() }
     }
 
     private func fontTile(id: String?, name: String, sampleTheme: String, lang: AppLanguage) -> some View {
@@ -159,14 +173,16 @@ struct SettingsPaneView: View {
         return Button { settings.fontThemeID = id } label: {
             VStack(spacing: 6) {
                 Text("Aa 가 あ").font(FontKit.font(theme: sampleTheme, size: 21, language: lang)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(name).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(name).font(.system(size: 11)).foregroundStyle(chrome.secondary.color).lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 70)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Color(nsColor: .textBackgroundColor)))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? Color.accentColor : .secondary.opacity(0.25), lineWidth: on ? 2.5 : 1))
+            .background(RoundedRectangle(cornerRadius: 9).fill(chrome.window.color))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? chrome.accent.color : chrome.separator.color, lineWidth: on ? 2.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: About
@@ -177,10 +193,19 @@ struct SettingsPaneView: View {
         return VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
             Text("Sticco").font(.system(size: 28, weight: .heavy, design: .rounded))
-            Text("\(s.version) \(version)").foregroundStyle(.secondary)
-            Link(s.viewSource, destination: URL(string: "https://github.com/tail-s/sticco")!)
+            Text("\(s.version) \(version)").foregroundStyle(chrome.secondary.color)
+            // Colored inside the label: the dashboard's own foreground style would otherwise paint links as body text.
+            Link(destination: URL(string: "https://github.com/tail-s/sticco")!) {
+                HStack(spacing: 4) {
+                    Text(s.viewSource)
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                }
+                .foregroundStyle(chrome.accent.color)
+            }
             if let release = UpdateChecker.shared.latest {
-                Link(s.updateAvailable(release.version), destination: release.url).font(.headline)
+                Link(destination: release.url) {
+                    Text(s.updateAvailable(release.version)).font(.headline).foregroundStyle(chrome.accent.color)
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -191,16 +216,57 @@ struct SettingsPaneView: View {
 // MARK: - Building blocks
 
 struct SettingsGroup<Content: View>: View {
+    @Environment(\.chrome) private var chrome
     var title: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let title { Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
+            if let title { Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(chrome.secondary.color) }
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .controlBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.2)))
+                .background(RoundedRectangle(cornerRadius: 10).fill(chrome.card.color))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chrome.separator.color))
+        }
+    }
+}
+
+/// A wrapping grid of equal-width tiles that evens out its rows, so the last row is never a lone tile
+/// when a more balanced split exists (five tiles wrap 3 + 2 rather than 4 + 1).
+private struct TileGrid: Layout {
+    let minimum: CGFloat
+    var maximum: CGFloat = .infinity
+    var spacing: CGFloat = 10
+
+    private func arrange(_ subviews: Subviews, in width: CGFloat) -> (columns: Int, tile: CGFloat, rows: [CGFloat]) {
+        let fit = max(1, Int((width + spacing) / (minimum + spacing)))
+        let rowCount = max(1, (subviews.count + fit - 1) / fit)
+        let columns = max(1, (subviews.count + rowCount - 1) / rowCount)
+        let tile = min(maximum, max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)))
+        let rows = stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: tile, height: nil)).height }.max() ?? 0
+        }
+        return (columns, tile, rows)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // Without a real width to wrap in (nil or infinite), report a single row.
+        let single = (maximum.isFinite ? maximum : minimum) * CGFloat(subviews.count) + spacing * CGFloat(max(0, subviews.count - 1))
+        let grid = arrange(subviews, in: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? single)
+        return CGSize(width: grid.tile * CGFloat(grid.columns) + spacing * CGFloat(grid.columns - 1),
+                      height: grid.rows.reduce(0, +) + spacing * CGFloat(max(0, grid.rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let grid = arrange(subviews, in: bounds.width)
+        var y = bounds.minY
+        for (row, height) in grid.rows.enumerated() {
+            for (column, subview) in subviews[(row * grid.columns)..<min((row + 1) * grid.columns, subviews.count)].enumerated() {
+                subview.place(at: CGPoint(x: bounds.minX + CGFloat(column) * (grid.tile + spacing), y: y),
+                              proposal: ProposedViewSize(width: grid.tile, height: height))
+            }
+            y += height + spacing
         }
     }
 }
@@ -247,8 +313,7 @@ private struct PreviewNote: View {
 
     var body: some View {
         let ctx = ThemeContext(settings: settings, themes: themes, scheme: scheme)
-        var st = ctx.style
-        st.material = .solid
+        let st = ctx.style
         let colors = ctx.palette.note(.yellow)
         let ink = colors.ink.color
         let stage = store.stages.count > 1 ? store.stages[1] : store.stage("doing")
@@ -268,8 +333,42 @@ private struct PreviewNote: View {
         .foregroundStyle(ink)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NoteBackground(style: st, colors: NoteColors(bg: HexColor(String(colors.bg.hex.prefix(7))), ink: colors.ink)))
+        .background(SampleBackground(style: st, colors: colors))
         .padding(NoteBackground.insets(st))
+    }
+}
+
+/// The note background for the theme tiles and the preview. Glass needs the desktop behind it, which the opaque
+/// dashboard can't give, so its tint is drawn over a stand-in wallpaper instead of being flattened to a solid color.
+private struct SampleBackground: View {
+    let style: NoteStyle
+    let colors: NoteColors
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if style.material == .glass {
+            let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+            // Same layers as NoteBackground, so a glass theme with a hard/lip shadow or a border previews truthfully.
+            ZStack {
+                switch style.shadow {
+                case .hard: shape.fill(colors.ink.opaque).offset(x: 4, y: 4)
+                case .lip: shape.fill(colors.bg.shaded(0.72)).offset(y: 6)
+                default: EmptyView()
+                }
+                ZStack {
+                    scheme == .dark ? Color.black : Color.white
+                    LinearGradient(colors: [Color(red: 0.36, green: 0.62, blue: 0.98), Color(red: 0.78, green: 0.52, blue: 0.95),
+                                            Color(red: 1, green: 0.72, blue: 0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .opacity(scheme == .dark ? 0.55 : 0.8)
+                    colors.bg.color
+                }
+                .clipShape(shape)
+                shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                if style.borderWidth > 0 { shape.strokeBorder(colors.ink.opaque, lineWidth: style.borderWidth) }
+            }
+        } else {
+            NoteBackground(style: style, colors: NoteColors(bg: HexColor(String(colors.bg.hex.prefix(7))), ink: colors.ink))
+        }
     }
 }
 
@@ -279,17 +378,19 @@ struct ThemeTile: View {
     let selected: Bool
     @EnvironmentObject var settings: AppSettings
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         let pal = theme.palette(scheme)
         let colors = pal.note(.yellow)
         let ink = colors.ink.color
-        var st = theme.note
-        st.material = .solid
         return VStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
+                // The scale shrinks the drawing only, so the badge keeps its natural width outside the row's layout
+                // instead of being cut to "…" by a row that still measures it at full size.
                 StageBadge(style: theme.note.stage, label: settings.strings.stageNames["doing"] ?? "", color: pal.stage(Stage.defaults[1]),
                            ink: ink, index: 1, count: 3)
+                    .fixedSize().frame(width: 0, alignment: .leading)
                     .scaleEffect(0.8, anchor: .leading)
                 HStack(spacing: 5) {
                     CheckBox(style: theme.note.checkbox, done: true, ink: ink, accent: pal.chrome.accent.color, size: 10)
@@ -303,12 +404,12 @@ struct ThemeTile: View {
             .foregroundStyle(ink)
             .padding(9)
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-            .background(NoteBackground(style: st, colors: NoteColors(bg: HexColor(String(colors.bg.hex.prefix(7))), ink: colors.ink)))
+            .background(SampleBackground(style: theme.note, colors: colors))
             .padding(NoteBackground.insets(theme.note))
             Text(theme.displayName(settings.language)).font(.system(size: 12, weight: selected ? .semibold : .regular))
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2.5))
+        .background(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? chrome.accent.color : .clear, lineWidth: 2.5))
         .contentShape(Rectangle())
     }
 }
@@ -316,29 +417,43 @@ struct ThemeTile: View {
 struct StagesSettings: View {
     @EnvironmentObject var store: NoteStore
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var themes: ThemeStore
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let s = settings.strings
-        Form {
-            Section {
-                ForEach(Array(store.stages.enumerated()), id: \.element.id) { i, stage in
-                    HStack {
-                        Text("\(i + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 18)
-                        TextField("", text: Binding(
-                            get: { stage.customName ?? s.stageNames[stage.id] ?? stage.id },
-                            set: { v in edit(i) { $0.customName = (v == s.stageNames[stage.id]) ? nil : v } }))
-                        .textFieldStyle(.roundedBorder)
-                        Button { move(i, -1) } label: { Image(systemName: "chevron.up") }.disabled(i == 0).help(s.moveUp)
-                        Button { move(i, 1) } label: { Image(systemName: "chevron.down") }.disabled(i == store.stages.count - 1).help(s.moveDown)
-                        Button(role: .destructive) { remove(i) } label: { Image(systemName: "minus.circle") }
-                            .disabled(store.stages.count <= 1).help(s.removeStage)
-                    }
-                    .buttonStyle(.borderless)
+        let ctx = ThemeContext(settings: settings, themes: themes, scheme: scheme)
+        let s = ctx.s
+        SettingsGroup {
+            ForEach(Array(store.stages.enumerated()), id: \.element.id) { i, stage in
+                HStack(spacing: 10) {
+                    Circle().fill(ctx.palette.stage(stage)).frame(width: 8, height: 8)
+                    TextField(s.stageNames[stage.id] ?? s.newStageName, text: Binding(
+                        get: { stage.customName ?? s.stageNames[stage.id] ?? stage.id },
+                        set: { v in edit(i) { $0.customName = (v == s.stageNames[stage.id]) ? nil : v } }))
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 280)
+                    .accessibilityLabel("\(s.stage) \(i + 1)")
+                    Spacer(minLength: 12)
+                    rowButton("chevron.up", s.moveUp, enabled: i > 0) { move(i, -1) }
+                    rowButton("chevron.down", s.moveDown, enabled: i < store.stages.count - 1) { move(i, 1) }
+                    rowButton("minus.circle", s.removeStage, enabled: store.stages.count > 1, role: .destructive) { remove(i, ctx) }
                 }
-                Button { add() } label: { Label(s.addStage, systemImage: "plus") }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                Divider().padding(.leading, 14)
             }
+            Button { add() } label: { Label(s.addStage, systemImage: "plus") }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 14).padding(.vertical, 10)
         }
-        .formStyle(.grouped)
+    }
+
+    /// Icon-only button with a 24pt hit area; its name is both the tooltip and what VoiceOver reads.
+    /// A disabled one is dimmed by hand, because the dashboard's own text color hides the system's disabled look.
+    private func rowButton(_ icon: String, _ name: String, enabled: Bool, role: ButtonRole? = nil,
+                           action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) { Image(systemName: icon).frame(width: 24, height: 24).contentShape(Rectangle()) }
+            .disabled(!enabled).opacity(enabled ? 1 : 0.3)
+            .help(name).accessibilityLabel(name)
     }
 
     private func edit(_ i: Int, _ f: (inout Stage) -> Void) {
@@ -347,8 +462,15 @@ struct StagesSettings: View {
     private func move(_ i: Int, _ d: Int) {
         var list = store.stages; list.swapAt(i, i + d); store.setStages(list)
     }
-    private func remove(_ i: Int) {
-        var list = store.stages; list.remove(at: i); store.setStages(list)
+    /// The notes of a removed stage move to the first remaining one and can't be told apart afterwards, so ask first.
+    private func remove(_ i: Int, _ ctx: ThemeContext) {
+        var list = store.stages
+        let removed = list.remove(at: i)
+        let count = store.notes.filter { $0.stageID == removed.id }.count
+        guard count == 0 || AppActions.confirm(ctx.s.removeStage(ctx.stageName(removed)),
+                                               ctx.s.removeStageBody(count: count, target: ctx.stageName(list[0])),
+                                               action: ctx.s.removeStage) else { return }
+        store.setStages(list)
     }
     private func add() {
         var list = store.stages

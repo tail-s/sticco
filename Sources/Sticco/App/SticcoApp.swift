@@ -118,6 +118,28 @@ enum AppActions {
         }
     }
 
+    /// Destructive confirmation. Esc is set by hand: AppKit only maps it to a button titled "Cancel" in the system language.
+    static func confirm(_ title: String, _ body: String, action: String) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = body
+        alert.addButton(withTitle: action).hasDestructiveAction = true
+        alert.addButton(withTitle: AppSettings.shared.strings.cancel).keyEquivalent = "\u{1b}"
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Deleting can't be undone yet, so a note with content asks first. Empty notes go without a question.
+    static func confirmDelete(_ id: UUID) {
+        let store = NoteStore.shared
+        guard let note = store.note(id) else { return }
+        let s = AppSettings.shared.strings
+        let blank = (note.title + note.body).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard blank || confirm(s.deleteConfirm(note.title.isEmpty ? s.untitled : note.title), s.deleteConfirmBody, action: s.delete) else { return }
+        store.delete(id)
+    }
+
     static func openDashboard(settings pane: SettingsPane? = nil) {
         if let pane { DashboardRouter.shared.settingsPane = pane }
         if dashboard == nil {

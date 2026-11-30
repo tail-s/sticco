@@ -1,13 +1,18 @@
-import Foundation
+import AppKit
 import Combine
 import UserNotifications
 
 /// Mirrors every note's alarm into UNUserNotificationCenter. Requests are rebuilt from the store on each change.
 @MainActor
-final class AlarmScheduler: NSObject, UNUserNotificationCenterDelegate {
+final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = AlarmScheduler()
     private var bag = Set<AnyCancellable>()
     private let prefix = "sticco.alarm."
+
+    /// True while macOS will not deliver Sticco's alarms. The one source for every "notifications are off" hint.
+    @Published private(set) var denied = false
+    /// System Settings > Notifications, where Sticco's notifications are switched back on.
+    nonisolated static let notificationSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
 
     /// Notifications need a real app bundle; `swift run` has none.
     private var center: UNUserNotificationCenter? {
@@ -20,10 +25,28 @@ final class AlarmScheduler: NSObject, UNUserNotificationCenterDelegate {
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] notes in self?.sync(notes) }
             .store(in: &bag)
+        // Re-checked whenever Sticco comes forward again, e.g. back from System Settings.
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in Task { @MainActor in await self?.refreshDenied() } }
+            .store(in: &bag)
+        Task { await refreshDenied() }
+    }
+
+    func refreshDenied() async {
+        let now = await notificationsDenied()
+        if now != denied { denied = now }
     }
 
     func requestAuthorization() {
-        center?.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // Answering the permission prompt does not bring Sticco forward again, so the answer is picked up here.
+        center?.requestAuthorization(options: [.alert, .sound]) { _, _ in
+            Task { @MainActor in await AlarmScheduler.shared.refreshDenied() }
+        }
+    }
+
+    private func notificationsDenied() async -> Bool {
+        guard let center else { return false }
+        return await center.notificationSettings().authorizationStatus == .denied
     }
 
     func sync(_ notes: [Note]) {

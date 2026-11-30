@@ -3,6 +3,41 @@
 All notable changes to Sticco are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+- Use the dashboard from the keyboard: ↑ ↓ move through the list, Return opens the note as a sticky, Delete deletes it,
+  ⌘F jumps to search and Esc clears it.
+- Deleting a note, or removing a stage that still has notes, asks first. (Empty notes are still removed without a question.)
+- An alarm whose time has passed is shown crossed out, on the sticky and in the dashboard.
+- Where you set an alarm, Sticco tells you when notifications are turned off for it and offers a button to System Settings.
+- Stickies have names in the Window menu, Mission Control and VoiceOver, and icon-only buttons are labelled for VoiceOver.
+
+### Changed
+- Click anywhere in a note's body to start typing, not only on a line of text.
+- The pin, ⋯ and close buttons are easier to hit and react to the pointer; a pinned note shows a highlighted pin.
+- The alarm switch sits next to the bell it belongs to.
+- Board: columns share the window's width, so every stage is visible; the column you drag over lights up; empty columns
+  show a drop slot; cards stay put when you tick a checkbox.
+- Dashboard: Settings stay pinned at the bottom of the sidebar; an empty list shows one message with a New Note button,
+  and a search without hits says so; click the note body in the inspector to edit it; color chips are easier to tell apart.
+- Settings follow the theme's colors. The Stages editor is redesigned, the Glass thumbnail looks like glass, and the
+  theme and font grids no longer leave a lone tile.
+- Dates and times follow your Mac's region and 12/24-hour setting in every app language.
+- Paper theme: Peach is a peach tone (it was a second yellow).
+
+### Fixed
+- Switching on an alarm whose time had passed armed nothing. It now moves to the next full hour and shows the time picker.
+  New alarms also start at the next full hour instead of up to two hours away.
+- Changing a repeating alarm to "Never" could leave it on a day that had passed.
+- A long subtitle or stage name could run past the edge of a note.
+- Checkmarks were invisible on some colors (Pop's Graphite), and the DONE stamp was hard to read in Paper's dark mode.
+- Checkboxes sit on the text line in every font (they floated above Paper's handwriting).
+- With a mouse connected, a scroll bar track cut through long notes.
+- Board cards broke titles in the middle of a word and cut off the alarm time.
+- After deleting a note the inspector said there were no notes while the list still had some.
+- A stage renamed to nothing showed up blank.
+
 ## [0.1.2] - 2026-11-26
 
 ### Added
@@ -55,6 +90,7 @@ First release.
 - Glass, Paper, Ink and Pop themes, custom themes via `theme.json`, and six font styles.
 - English, 한국어 and 日本語.
 
+[Unreleased]: https://github.com/tail-s/sticco/compare/v0.1.2...HEAD
 [0.1.2]: https://github.com/tail-s/sticco/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/tail-s/sticco/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tail-s/sticco/releases/tag/v0.1.0

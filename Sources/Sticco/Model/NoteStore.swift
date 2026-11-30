@@ -103,6 +103,15 @@ final class NoteStore: ObservableObject {
         update(id) { $0.body = NoteLine.toggleCheck(at: line, in: $0.body) }
     }
 
+    /// Every alarm switch goes through here so a stale one-off date is refreshed when it is turned on.
+    func setAlarm(_ id: UUID, on: Bool) {
+        update(id) { $0.alarm.setOn(on) }
+    }
+
+    func setAlarmRepeat(_ id: UUID, _ rule: RepeatRule) {
+        update(id) { $0.alarm.setRepeat(rule) }
+    }
+
     func cycleStage(_ id: UUID) {
         guard let note = note(id) else { return }
         let ids = stages.map(\.id)

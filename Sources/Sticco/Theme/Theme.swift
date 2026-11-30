@@ -70,6 +70,20 @@ struct ChromeColors: Codable {
     var selection: HexColor
 }
 
+/// The theme's window colors for views inside the dashboard (set once at the dashboard root).
+private struct ChromeKey: EnvironmentKey {
+    static let defaultValue = ChromeColors(
+        window: HexColor("#F6F6F8"), sidebar: HexColor("#ECECF0"), card: HexColor("#FFFFFF"), text: HexColor("#1D1D1F"),
+        secondary: HexColor("#5E5E66"), accent: HexColor("#1F63D0"), separator: HexColor("#D8D8DE"), selection: HexColor("#DCE8FB"))
+}
+
+extension EnvironmentValues {
+    var chrome: ChromeColors {
+        get { self[ChromeKey.self] }
+        set { self[ChromeKey.self] = newValue }
+    }
+}
+
 struct Palette: Codable {
     var notes: [String: NoteColors]
     var stages: [String: HexColor]
@@ -105,6 +119,17 @@ struct HexColor: Codable, Hashable {
         let c = components
         let f = { (x: Double) in factor < 1 ? x * factor : x + (1 - x) * (factor - 1) }
         return Color(.sRGB, red: f(c.r), green: f(c.g), blue: f(c.b), opacity: 1)
+    }
+    /// True for dark colors (by luminance); used to pick the control appearance that suits a note's ink.
+    var isDark: Bool { let c = components; return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.5 }
+}
+
+extension Color {
+    /// A legible color for a glyph drawn on top of this fill: near-black on light fills, white on dark ones.
+    var onFill: Color {
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return .white }
+        let luma = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
+        return luma > 0.6 ? Color.black.opacity(0.85) : .white
     }
 }
 

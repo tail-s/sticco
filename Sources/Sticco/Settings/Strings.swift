@@ -4,7 +4,15 @@ enum AppLanguage: String, CaseIterable, Identifiable, Codable {
     case en, ko, ja
     var id: String { rawValue }
     var nativeName: String { ["en": "English", "ko": "한국어", "ja": "日本語"][rawValue]! }
-    var locale: Locale { Locale(identifier: rawValue) }
+    /// The app's language on top of the user's own region and 12/24-hour setting.
+    var locale: Locale {
+        let current = Locale.current
+        var c = Locale.Components(locale: current)
+        // Replacing the language would drop the region with it (day/month order, first weekday), so pass it along.
+        c.languageComponents = Locale.Language.Components(languageCode: Locale.LanguageCode(rawValue), script: nil, region: current.region)
+        c.hourCycle = current.hourCycle
+        return Locale(components: c)
+    }
     var strings: Strings { switch self { case .en: .en; case .ko: .ko; case .ja: .ja } }
 }
 
@@ -27,6 +35,15 @@ struct Strings {
     var edit, newNoteShortcut, preview, sampleTitle, sampleBody: String
     var loadErrorTitle, loadErrorBody, newerFileTitle, newerFileBody, showInFinder: String
     var updateFormat, checkUpdates, quit: String // updateFormat: {version}
+    var cancel, deleteConfirmFormat, deleteConfirmBody: String // deleteConfirmFormat: {title}
+    var removeStageFormat, removeStageBodyFormat: String // {stage} · {count} {target}
+    var noResults, clearSearch, openSystemSettings, alarmPassed: String
+
+    func deleteConfirm(_ title: String) -> String { deleteConfirmFormat.replacingOccurrences(of: "{title}", with: title) }
+    func removeStage(_ stage: String) -> String { removeStageFormat.replacingOccurrences(of: "{stage}", with: stage) }
+    func removeStageBody(count: Int, target: String) -> String {
+        removeStageBodyFormat.replacingOccurrences(of: "{count}", with: "\(count)").replacingOccurrences(of: "{target}", with: target)
+    }
 
     func updateAvailable(_ version: String) -> String { updateFormat.replacingOccurrences(of: "{version}", with: version) }
 
@@ -50,8 +67,8 @@ struct Strings {
         language: "Language", theme: "Theme", fontTheme: "Font theme", themeDefault: "Theme default",
         appearanceMode: "Appearance", auto: "Auto", light: "Light", dark: "Dark",
         openAtLogin: "Open at login", alarmSound: "Alarm sound", soundDefault: "Default", soundNone: "None",
-        openThemesFolder: "Open Themes Folder", themesHint: "Add your own: put a folder containing theme.json in the themes folder, then reopen Settings.",
-        openFontsFolder: "Open Fonts Folder", fontsHint: "Font themes use bundled OFL fonts when present and fall back to macOS fonts.",
+        openThemesFolder: "Open Themes Folder", themesHint: "Add your own: put a folder containing theme.json in the themes folder. It appears here when you return to Sticco.",
+        openFontsFolder: "Open Fonts Folder", fontsHint: "Font themes use their own fonts when installed, otherwise macOS fonts. Fonts you add load after restarting Sticco.",
         fontThemeNames: ["system": "System", "plex": "Plex", "rounded": "Rounded", "hand": "Handwritten", "serif": "Serif", "mono": "Mono"],
         showAllNotes: "Show All Stickies", hideAllNotes: "Hide All Stickies", version: "Version", viewSource: "View Source on GitHub",
         notifyPermission: "Allow notifications in System Settings to hear alarms.",
@@ -63,7 +80,10 @@ struct Strings {
         newerFileTitle: "These notes were saved by a newer Sticco",
         newerFileBody: "To keep them safe, this version won't save changes. Update Sticco to keep editing.",
         showInFinder: "Show in Finder",
-        updateFormat: "Sticco {version} is available", checkUpdates: "Check for updates automatically", quit: "Quit Sticco"
+        updateFormat: "Sticco {version} is available", checkUpdates: "Check for updates automatically", quit: "Quit Sticco",
+        cancel: "Cancel", deleteConfirmFormat: "Delete “{title}”?", deleteConfirmBody: "This can’t be undone.",
+        removeStageFormat: "Remove “{stage}”?", removeStageBodyFormat: "Notes in this stage ({count}) will move to “{target}”.",
+        noResults: "No matching notes", clearSearch: "Clear", openSystemSettings: "Open System Settings", alarmPassed: "Passed"
     )
 
     static let ko = Strings(
@@ -82,8 +102,8 @@ struct Strings {
         language: "언어", theme: "테마", fontTheme: "글꼴 테마", themeDefault: "테마 기본값",
         appearanceMode: "화면 모드", auto: "자동", light: "라이트", dark: "다크",
         openAtLogin: "로그인 시 열기", alarmSound: "알림 소리", soundDefault: "기본", soundNone: "없음",
-        openThemesFolder: "테마 폴더 열기", themesHint: "theme.json이 든 폴더를 테마 폴더에 넣고 설정을 다시 열면 나만의 테마가 추가됩니다.",
-        openFontsFolder: "글꼴 폴더 열기", fontsHint: "글꼴 테마는 번들된 OFL 글꼴을 쓰고, 없으면 macOS 글꼴로 대체합니다.",
+        openThemesFolder: "테마 폴더 열기", themesHint: "theme.json이 든 폴더를 테마 폴더에 넣고 Sticco로 돌아오면 나만의 테마가 여기에 나타납니다.",
+        openFontsFolder: "글꼴 폴더 열기", fontsHint: "글꼴 테마는 전용 글꼴이 있으면 그 글꼴을, 없으면 macOS 글꼴을 씁니다. 글꼴 폴더에 넣은 글꼴은 Sticco를 다시 시작하면 적용됩니다.",
         fontThemeNames: ["system": "시스템", "plex": "플렉스", "rounded": "둥근 고딕", "hand": "손글씨", "serif": "명조", "mono": "고정폭"],
         showAllNotes: "모든 스티커 보이기", hideAllNotes: "모든 스티커 숨기기", version: "버전", viewSource: "GitHub에서 소스 보기",
         notifyPermission: "알림을 받으려면 시스템 설정에서 알림을 허용해 주세요.",
@@ -95,7 +115,10 @@ struct Strings {
         newerFileTitle: "더 새로운 버전의 Sticco가 저장한 메모예요",
         newerFileBody: "메모를 지키기 위해 이 버전에서는 변경 내용을 저장하지 않아요. 계속 편집하려면 Sticco를 업데이트해 주세요.",
         showInFinder: "Finder에서 보기",
-        updateFormat: "Sticco {version} 버전이 나왔어요", checkUpdates: "업데이트 자동 확인", quit: "Sticco 종료"
+        updateFormat: "Sticco {version} 버전이 나왔어요", checkUpdates: "업데이트 자동 확인", quit: "Sticco 종료",
+        cancel: "취소", deleteConfirmFormat: "‘{title}’ 메모를 삭제할까요?", deleteConfirmBody: "삭제한 메모는 되돌릴 수 없어요.",
+        removeStageFormat: "‘{stage}’ 단계를 삭제할까요?", removeStageBodyFormat: "이 단계의 메모 {count}개는 ‘{target}’ 단계로 옮겨져요.",
+        noResults: "일치하는 메모가 없어요", clearSearch: "지우기", openSystemSettings: "시스템 설정 열기", alarmPassed: "지남"
     )
 
     static let ja = Strings(
@@ -114,8 +137,8 @@ struct Strings {
         language: "言語", theme: "テーマ", fontTheme: "フォントテーマ", themeDefault: "テーマの既定",
         appearanceMode: "外観モード", auto: "自動", light: "ライト", dark: "ダーク",
         openAtLogin: "ログイン時に開く", alarmSound: "アラーム音", soundDefault: "デフォルト", soundNone: "なし",
-        openThemesFolder: "テーマフォルダを開く", themesHint: "theme.json を含むフォルダをテーマフォルダに入れて設定を開き直すと、独自のテーマを追加できます。",
-        openFontsFolder: "フォントフォルダを開く", fontsHint: "フォントテーマは同梱のOFLフォントを使い、ない場合はmacOSのフォントで代用します。",
+        openThemesFolder: "テーマフォルダを開く", themesHint: "theme.json を含むフォルダをテーマフォルダに入れて Sticco に戻ると、独自のテーマがここに表示されます。",
+        openFontsFolder: "フォントフォルダを開く", fontsHint: "フォントテーマは専用フォントがあればそれを、なければmacOSのフォントを使います。フォントフォルダに入れたフォントはSticcoの再起動後に反映されます。",
         fontThemeNames: ["system": "システム", "plex": "Plex", "rounded": "丸ゴシック", "hand": "手書き", "serif": "明朝", "mono": "等幅"],
         showAllNotes: "すべての付箋を表示", hideAllNotes: "すべての付箋を隠す", version: "バージョン", viewSource: "GitHubでソースを見る",
         notifyPermission: "アラームを受け取るには、システム設定で通知を許可してください。",
@@ -127,6 +150,9 @@ struct Strings {
         newerFileTitle: "新しいバージョンのSticcoで保存されたメモです",
         newerFileBody: "メモを守るため、このバージョンでは変更を保存しません。編集を続けるにはSticcoをアップデートしてください。",
         showInFinder: "Finderで表示",
-        updateFormat: "Sticco {version} が利用可能です", checkUpdates: "アップデートを自動で確認", quit: "Sticcoを終了"
+        updateFormat: "Sticco {version} が利用可能です", checkUpdates: "アップデートを自動で確認", quit: "Sticcoを終了",
+        cancel: "キャンセル", deleteConfirmFormat: "「{title}」を削除しますか？", deleteConfirmBody: "この操作は取り消せません。",
+        removeStageFormat: "「{stage}」を削除しますか？", removeStageBodyFormat: "このステージのメモ{count}件は「{target}」に移動します。",
+        noResults: "一致するメモがありません", clearSearch: "消去", openSystemSettings: "システム設定を開く", alarmPassed: "期限切れ"
     )
 }
