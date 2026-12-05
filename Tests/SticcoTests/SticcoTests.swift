@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Sticco
 
@@ -164,5 +165,18 @@ final class LanguageTests: XCTestCase {
             XCTAssertTrue(body.contains("3") && body.contains("Done"))
             XCTAssertFalse(body.contains("{"))
         }
+    }
+}
+
+@MainActor
+final class TitleFieldTests: XCTestCase {
+    func testFieldEditorTakesTheThemeAccent() {
+        let field = TitleField.Field()
+        guard let cell = field.cell as? TitleField.Cell else { return XCTFail("TitleField.Field must use TitleField.Cell") }
+        cell.accent = .systemOrange
+        let editor = NSTextView()
+        _ = cell.setUpFieldEditorAttributes(editor)
+        XCTAssertEqual(editor.insertionPointColor, .systemOrange)
+        XCTAssertNotNil(editor.selectedTextAttributes[.backgroundColor])
     }
 }

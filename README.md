@@ -56,7 +56,7 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 | Put a note away | Click **×** — it stays in the dashboard, double-click it to bring it back |
 | Bring your notes to the front | Click Sticco in the Dock |
 | Open the dashboard | **⌘0** or the menu bar icon (the Dock opens it when no note is on the desktop) |
-| Find a note | **⌘F** in the dashboard; **Esc** clears the search |
+| Find a note | **⌘F** opens the dashboard with the cursor in the search field; **Esc** clears the search |
 | Use the dashboard list from the keyboard | **↑ ↓** to move, **Return** to open the note as a sticky, **Delete** to delete it |
 
 When you turn on your first alarm, macOS asks whether Sticco may send notifications. Choose **Allow** so alarms can reach you.

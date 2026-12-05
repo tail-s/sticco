@@ -5,6 +5,8 @@ import SwiftUI
 final class DashboardRouter: ObservableObject {
     static let shared = DashboardRouter()
     @Published var settingsPane: SettingsPane?
+    /// Set by the Search Notes menu command; the dashboard focuses its search field and clears it.
+    @Published var searchRequested = false
 }
 
 enum DashboardFilter: Hashable {
@@ -71,7 +73,8 @@ struct DashboardView: View {
         .environment(\.chrome, chrome)
         .environment(\.locale, ctx.language.locale)
         .frame(minWidth: 900, minHeight: 560)
-        .onAppear(perform: repairSelection)
+        .onAppear { repairSelection(); takeSearchRequest() }
+        .onChange(of: router.searchRequested) { _, _ in takeSearchRequest() }
         .onChange(of: filter) { _, _ in repairSelection() }
         .onChange(of: query) { _, _ in repairSelection() }
         // The selected note can disappear by any route: a context menu, the sticky's own menu, closing an empty sticky.
@@ -90,6 +93,13 @@ struct DashboardView: View {
         let notes = filtered()
         if let s = selected, notes.contains(where: { $0.id == s }) { return }
         selected = notes.first?.id
+    }
+
+    /// ⌘F arrives from the menu bar; the field takes focus once the toolbar is on screen.
+    private func takeSearchRequest() {
+        guard router.searchRequested else { return }
+        router.searchRequested = false
+        DispatchQueue.main.async { searchFocused = true }
     }
 
     /// Deleting the selected note moves the selection to its neighbour instead of jumping to the top of the list.
@@ -174,9 +184,6 @@ struct DashboardView: View {
             // The field is plain, so the ring is drawn here to show where typing goes.
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(searchFocused ? chrome.accent.color : chrome.separator.color,
                                                                     lineWidth: searchFocused ? 2 : 1))
-            // ⌘F lives on an invisible button: the dashboard has no menu item to carry the shortcut.
-            .background(Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command)
-                .opacity(0).allowsHitTesting(false).accessibilityHidden(true))
             // Large controls are 28pt tall, the same as the search field.
             Picker("\(s.list) / \(s.board)", selection: Binding(get: { boardMode }, set: { storedBoardMode = $0 })) {
                 Image(systemName: "list.bullet").accessibilityLabel(s.list).tag(false)
@@ -419,11 +426,29 @@ private extension View {
 
 /// The inspector's title. An AppKit field, because SwiftUI now and then lays a plain TextField out with another
 /// field's height (the search field's), which cut the title in half; framing the SwiftUI field does not resize the NSTextField inside it.
-private struct TitleField: NSViewRepresentable {
+struct TitleField: NSViewRepresentable {
     let placeholder: String
     @Binding var text: String
     let font: NSFont
     let color: NSColor
+    let accent: NSColor
+
+    /// Gives the field editor the theme's accent for the caret and selection, as SwiftUI's own fields get from `.tint`.
+    final class Cell: NSTextFieldCell {
+        var accent: NSColor?
+        override func setUpFieldEditorAttributes(_ textObj: NSText) -> NSText {
+            let editor = super.setUpFieldEditorAttributes(textObj)
+            if let view = editor as? NSTextView, let accent {
+                view.insertionPointColor = accent
+                view.selectedTextAttributes = [.backgroundColor: accent.withAlphaComponent(0.3)]
+            }
+            return editor
+        }
+    }
+
+    final class Field: NSTextField {
+        override class var cellClass: AnyClass? { get { Cell.self } set {} }
+    }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: TitleField
@@ -436,7 +461,7 @@ private struct TitleField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
+        let field = Field()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -458,6 +483,7 @@ private struct TitleField: NSViewRepresentable {
         }
         if field.font != font { field.font = font }
         if field.textColor != color { field.textColor = color }
+        (field.cell as? Cell)?.accent = accent
     }
 }
 
@@ -663,7 +689,8 @@ private struct NoteInspector: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 let titleFont = FontKit.nsFont(theme: ctx.fontThemeID, size: 22, weight: .bold, language: ctx.language)
-                TitleField(placeholder: s.titlePlaceholder, text: bind(\.title), font: titleFont, color: NSColor(chrome.text.color))
+                TitleField(placeholder: s.titlePlaceholder, text: bind(\.title), font: titleFont, color: NSColor(chrome.text.color),
+                           accent: NSColor(chrome.accent.color))
                     .frame(height: NSLayoutManager().defaultLineHeight(for: titleFont))
 
                 // Segments while they fit; more or longer stage names fall back to a pop-up instead of overflowing.

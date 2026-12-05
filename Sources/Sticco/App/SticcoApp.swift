@@ -37,6 +37,8 @@ struct SticcoCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button(s.newNote) { NoteWindowManager.shared.newNote() }.keyboardShortcut("n")
             Button(s.dashboard) { AppActions.openDashboard() }.keyboardShortcut("0")
+            // A menu command rather than a shortcut on a view: it shows in the menu bar and works from any Sticco window.
+            Button(s.search) { AppActions.searchNotes() }.keyboardShortcut("f")
         }
         CommandGroup(after: .windowArrangement) {
             Button(s.showAllNotes) { NoteWindowManager.shared.showAll() }
@@ -136,8 +138,17 @@ enum AppActions {
         guard let note = store.note(id) else { return }
         let s = AppSettings.shared.strings
         let blank = (note.title + note.body).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard blank || confirm(s.deleteConfirm(note.title.isEmpty ? s.untitled : note.title), s.deleteConfirmBody, action: s.delete) else { return }
+        let title = note.title.isEmpty ? s.untitled : note.title
+        let shown = title.count > 40 ? String(title.prefix(40)) + "…" : title
+        guard blank || confirm(s.deleteConfirm(shown), s.deleteConfirmBody, action: s.delete) else { return }
         store.delete(id)
+    }
+
+    /// Opens the dashboard's note list with the cursor in the search field.
+    static func searchNotes() {
+        DashboardRouter.shared.settingsPane = nil
+        DashboardRouter.shared.searchRequested = true
+        openDashboard()
     }
 
     static func openDashboard(settings pane: SettingsPane? = nil) {

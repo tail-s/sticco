@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - Use the dashboard from the keyboard: ↑ ↓ move through the list, Return opens the note as a sticky, Delete deletes it,
-  ⌘F jumps to search and Esc clears it.
+  and Esc clears the search. ⌘F (File → Search Notes) opens the dashboard's search from any Sticco window.
 - Deleting a note, or removing a stage that still has notes, asks first. (Empty notes are still removed without a question.)
 - An alarm whose time has passed is shown crossed out, on the sticky and in the dashboard.
 - Where you set an alarm, Sticco tells you when notifications are turned off for it and offers a button to System Settings.
