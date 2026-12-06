@@ -54,6 +54,7 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 | Keep a note on top | Click the pin |
 | Change the color | Click **⋯** → Color |
 | Put a note away | Click **×** — it stays in the dashboard, double-click it to bring it back |
+| Delete a note | **⋯** → Delete Note. It waits in **Recently Deleted** in the dashboard for 30 days, in case you want it back |
 | Bring your notes to the front | Click Sticco in the Dock |
 | Open the dashboard | **⌘0** or the menu bar icon (the Dock opens it when no note is on the desktop) |
 | Find a note | **⌘F** opens the dashboard with the cursor in the search field; **Esc** clears the search |
@@ -80,7 +81,14 @@ Want your own look? A theme is one small file — see [how to make a theme](docs
 
 **Where are my notes saved?**
 In `~/Library/Application Support/Sticco/notes.json` on your Mac. Nothing is sent anywhere.
-To back up your notes, copy that file.
+Sticco also keeps a backup for each of the last 14 days you used it, in the `Backups` folder next to that file.
+To go back to one, use **Settings → General → Restore from Backup…**.
+
+**I deleted a note by mistake.**
+Open the dashboard and look in **Recently Deleted**: notes stay there for 30 days. Click **Restore**.
+
+**Can I take my notes somewhere else?**
+Yes. **File → Export as Markdown…** writes one Markdown file per note.
 
 **I closed a note. Is it gone?**
 No. Closing only takes it off the desktop. Find it in the dashboard and double-click it.

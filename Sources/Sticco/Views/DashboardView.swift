@@ -7,10 +7,14 @@ final class DashboardRouter: ObservableObject {
     @Published var settingsPane: SettingsPane?
     /// Set by the Search Notes menu command; the dashboard focuses its search field and clears it.
     @Published var searchRequested = false
+    /// The note a delete just moved to Recently Deleted; the dashboard offers to undo it for a few seconds.
+    @Published var lastDeleted: UUID?
+    /// Whether that note's sticky was on the desktop, so Undo can put it back.
+    var lastDeletedWasOpen = false
 }
 
 enum DashboardFilter: Hashable {
-    case all, desktop, alarm, stage(String), color(NoteColor)
+    case all, desktop, alarm, trash, stage(String), color(NoteColor)
 }
 
 /// Three columns, as in design B: sidebar filters · note list · inspector. Board mode swaps list + inspector for stage columns.
@@ -51,9 +55,11 @@ struct DashboardView: View {
                 if let pane = router.settingsPane {
                     SettingsPaneView(pane: pane).padding(.top, 20)
                 } else {
-                    toolbar(ctx, count: notes.count)
+                    toolbar(ctx, count: filter == .trash ? trashed().count : notes.count)
                     Divider()
-                    if boardMode {
+                    if filter == .trash {
+                        trashList(ctx)
+                    } else if boardMode {
                         board(notes, ctx)
                     } else if let current {
                         HStack(spacing: 0) {
@@ -67,13 +73,22 @@ struct DashboardView: View {
                 }
             }
             .background(chrome.window.color)
+            .overlay(alignment: .bottom) { undoToast(ctx) }
+            .animation(.easeInOut(duration: 0.2), value: router.lastDeleted)
+            // The offer expires here, not on the toast, so it also runs out while a settings pane hides the toast.
+            .task(id: router.lastDeleted) {
+                guard let id = router.lastDeleted else { return }
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled, router.lastDeleted == id { router.lastDeleted = nil }
+            }
         }
         .foregroundStyle(chrome.text.color)
         .tint(chrome.accent.color)
         .environment(\.chrome, chrome)
         .environment(\.locale, ctx.language.locale)
         .frame(minWidth: 900, minHeight: 560)
-        .onAppear { repairSelection(); takeSearchRequest() }
+        // A delete made before the dashboard was on screen is old news by now.
+        .onAppear { router.lastDeleted = nil; repairSelection(); takeSearchRequest() }
         .onChange(of: router.searchRequested) { _, _ in takeSearchRequest() }
         .onChange(of: filter) { _, _ in repairSelection() }
         .onChange(of: query) { _, _ in repairSelection() }
@@ -106,7 +121,7 @@ struct DashboardView: View {
     private func delete(_ id: UUID, _ notes: [Note], _ current: UUID) {
         let i = notes.firstIndex { $0.id == id }
         let neighbour = i.flatMap { $0 + 1 < notes.count ? notes[$0 + 1].id : ($0 > 0 ? notes[$0 - 1].id : nil) }
-        AppActions.confirmDelete(id)
+        AppActions.deleteNote(id)
         if id == current, store.note(id) == nil { selected = neighbour ?? notes.first { $0.id != id }?.id }
     }
 
@@ -131,6 +146,7 @@ struct DashboardView: View {
         case .all: true
         case .desktop: note.isOpen
         case .alarm: note.alarm.isOn
+        case .trash: false
         case .stage(let id): note.stageID == id
         case .color(let c): note.color == c
         }
@@ -150,6 +166,7 @@ struct DashboardView: View {
         case .all: return s.allNotes
         case .desktop: return s.onDesktop
         case .alarm: return s.withAlarm
+        case .trash: return s.trash
         case .stage(let id): return ctx.stageName(store.stage(id))
         case .color(let c): return s.colorNames[c] ?? c.rawValue
         }
@@ -184,14 +201,18 @@ struct DashboardView: View {
             // The field is plain, so the ring is drawn here to show where typing goes.
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(searchFocused ? chrome.accent.color : chrome.separator.color,
                                                                     lineWidth: searchFocused ? 2 : 1))
-            // Large controls are 28pt tall, the same as the search field.
-            Picker("\(s.list) / \(s.board)", selection: Binding(get: { boardMode }, set: { storedBoardMode = $0 })) {
-                Image(systemName: "list.bullet").accessibilityLabel(s.list).tag(false)
-                Image(systemName: "rectangle.split.3x1").accessibilityLabel(s.board).tag(true)
+            if filter == .trash {
+                Button(s.emptyTrash) { AppActions.emptyTrash() }.controlSize(.large).disabled(store.trash.isEmpty || searching)
+            } else {
+                // Large controls are 28pt tall, the same as the search field.
+                Picker("\(s.list) / \(s.board)", selection: Binding(get: { boardMode }, set: { storedBoardMode = $0 })) {
+                    Image(systemName: "list.bullet").accessibilityLabel(s.list).tag(false)
+                    Image(systemName: "rectangle.split.3x1").accessibilityLabel(s.board).tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.large).help("\(s.list) / \(s.board)")
+                Button(action: newNote) { Label(s.newNote, systemImage: "square.and.pencil") }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.large).help("\(s.list) / \(s.board)")
-            Button(action: newNote) { Label(s.newNote, systemImage: "square.and.pencil") }
-                .buttonStyle(.borderedProminent).controlSize(.large)
         }
         .padding(.horizontal, 20)
         .frame(height: 58)
@@ -255,6 +276,63 @@ struct DashboardView: View {
             if !searching { Button(ctx.s.newNote, action: newNote).buttonStyle(.bordered) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: Recently Deleted
+
+    private func trashed() -> [Note] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return store.trash.filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.body.lowercased().contains(q) }
+    }
+
+    private func trashList(_ ctx: ThemeContext) -> some View {
+        let s = ctx.s
+        let chrome = ctx.palette.chrome
+        let items = trashed()
+        return Group {
+            if items.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: searching ? "magnifyingglass" : "trash").font(.system(size: 34)).accessibilityHidden(true)
+                    Text(searching ? s.noResults : s.trashEmpty)
+                }
+                .foregroundStyle(chrome.secondary.color)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.trashHint(NoteStore.trashDays)).font(.system(size: 11)).foregroundStyle(chrome.secondary.color)
+                            .padding(.bottom, 4)
+                        ForEach(items) { TrashRow(note: $0, ctx: ctx) }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 760, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    /// After a delete: says where the note went and offers the way back for a few seconds.
+    @ViewBuilder
+    private func undoToast(_ ctx: ThemeContext) -> some View {
+        let chrome = ctx.palette.chrome
+        if let id = router.lastDeleted, router.settingsPane == nil, store.trash.contains(where: { $0.id == id }) {
+            HStack(spacing: 14) {
+                Label(ctx.s.movedToTrash, systemImage: "trash")
+                Button(ctx.s.undo) {
+                    store.restore(id, reopen: router.lastDeletedWasOpen)
+                    selected = id
+                    router.lastDeleted = nil
+                }
+                .buttonStyle(.plain).foregroundStyle(chrome.accent.color).fontWeight(.semibold)
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(Capsule().fill(chrome.card.color).shadow(color: .black.opacity(0.2), radius: 8, y: 2))
+            .overlay(Capsule().strokeBorder(chrome.separator.color))
+            .padding(.bottom, 18)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     // MARK: Board
@@ -336,6 +414,7 @@ private struct DashboardSidebar: View {
                     row(.all, s.allNotes) { Image(systemName: "tray.full") }
                     row(.desktop, s.onDesktop) { Image(systemName: "macwindow.on.rectangle") }
                     row(.alarm, s.withAlarm) { Image(systemName: "bell") }
+                    row(.trash, s.trash, count: store.trash.count) { Image(systemName: "trash") }
                     header(s.stages)
                     ForEach(store.stages) { st in
                         row(.stage(st.id), ctx.stageName(st)) { Circle().fill(ctx.palette.stage(st)).frame(width: 8, height: 8) }
@@ -396,8 +475,8 @@ private struct DashboardSidebar: View {
             .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4)
     }
 
-    private func row<Icon: View>(_ f: DashboardFilter, _ title: String, @ViewBuilder icon: () -> Icon) -> some View {
-        let count = store.notes.filter { DashboardView.matches($0, f) }.count
+    private func row<Icon: View>(_ f: DashboardFilter, _ title: String, count: Int? = nil, @ViewBuilder icon: () -> Icon) -> some View {
+        let count = count ?? store.notes.filter { DashboardView.matches($0, f) }.count
         let on = settingsPane == nil && filter == f
         return Button { filter = f; settingsPane = nil } label: {
             HStack(spacing: 8) {
@@ -504,6 +583,47 @@ private struct AlarmBadge: View {
 }
 
 // MARK: - Rows, cards, inspector
+
+/// One note in Recently Deleted: what it was, when it went, and the two ways out.
+private struct TrashRow: View {
+    let note: Note
+    let ctx: ThemeContext
+    @EnvironmentObject var store: NoteStore
+
+    var body: some View {
+        let chrome = ctx.palette.chrome
+        let colors = ctx.palette.note(note.color)
+        HStack(spacing: 10) {
+            Circle().fill((colors.swatch ?? colors.bg).opaque).frame(width: 10, height: 10)
+                .overlay(Circle().strokeBorder(chrome.separator.color))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(note.title.isEmpty ? ctx.s.untitled : note.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(note.lines.first(where: { !$0.text.isEmpty })?.text ?? " ")
+                    .font(.system(size: 12)).foregroundStyle(chrome.secondary.color).lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            if let deleted = note.deletedAt {
+                // Like the list rows: "now" for the first minute, then refreshed every minute.
+                TimelineView(.everyMinute) { _ in
+                    let now = Date()
+                    Label { Text(now.timeIntervalSince(deleted) < 60 ? now : deleted, format: .relative(presentation: .named)) }
+                        icon: { Image(systemName: "trash") }
+                        .font(.system(size: 11)).foregroundStyle(chrome.secondary.color).lineLimit(1).fixedSize()
+                }
+            }
+            Button(ctx.s.restore) { store.restore(note.id) }
+            Button(role: .destructive) { AppActions.deleteForever(note.id) } label: { Image(systemName: "xmark") }
+                .help(ctx.s.deleteForever).accessibilityLabel(ctx.s.deleteForever)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 8).fill(chrome.card.color))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.separator.color))
+        .contextMenu {
+            Button(ctx.s.restore) { store.restore(note.id) }
+            Button(ctx.s.deleteForever, role: .destructive) { AppActions.deleteForever(note.id) }
+        }
+    }
+}
 
 /// Shared context menu + double-click for a note in the dashboard.
 private struct NoteActions: ViewModifier {
@@ -660,7 +780,7 @@ struct NoteCard: View {
         .padding(NoteBackground.insets(st))
         .contentShape(Rectangle())
         .draggable(note.id.uuidString)
-        .modifier(NoteActions(note: note, ctx: ctx) { AppActions.confirmDelete(note.id) })
+        .modifier(NoteActions(note: note, ctx: ctx) { AppActions.deleteNote(note.id) })
     }
 }
 

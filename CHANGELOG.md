@@ -8,7 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Use the dashboard from the keyboard: ↑ ↓ move through the list, Return opens the note as a sticky, Delete deletes it,
   and Esc clears the search. ⌘F (File → Search Notes) opens the dashboard's search from any Sticco window.
-- Deleting a note, or removing a stage that still has notes, asks first. (Empty notes are still removed without a question.)
+- **Recently Deleted**: a deleted note is kept for 30 days and can be restored from the dashboard. Right after deleting,
+  an Undo button puts it back. Deleting therefore no longer asks first; deleting for good still does.
+- **Automatic backups**: Sticco keeps a copy of your notes for each of the last 14 days you used it. Settings → General
+  shows the last backup, opens the folder, and can restore from a backup (your current notes are set aside first).
+- **Export as Markdown** (File menu): one `.md` file per note, with checklists as task lists.
+- If the notes file can't be saved, Sticco says so and keeps trying.
+- Removing a stage that still has notes asks first.
 - An alarm whose time has passed is shown crossed out, on the sticky and in the dashboard.
 - Where you set an alarm, Sticco tells you when notifications are turned off for it and offers a button to System Settings.
 - Stickies have names in the Window menu, Mission Control and VoiceOver, and icon-only buttons are labelled for VoiceOver.
@@ -25,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   theme and font grids no longer leave a lone tile.
 - Dates and times follow your Mac's region and 12/24-hour setting in every app language.
 - Paper theme: Peach is a peach tone (it was a second yellow).
+- In a delete confirmation, Return no longer triggers the delete; Esc cancels.
 
 ### Fixed
 - Switching on an alarm whose time had passed armed nothing. It now moves to the next full hour and shows the time picker.

@@ -124,7 +124,7 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
     }
 
     private func reconcile(_ notes: [Note]) {
-        let byID = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
+        let byID = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (id, w) in windows {
             guard let n = byID[id] else { windows[id] = nil; w.close(); continue }
             if !n.isOpen { windows[id] = nil; w.close(); continue }

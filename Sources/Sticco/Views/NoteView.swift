@@ -158,7 +158,7 @@ struct NoteView: View {
                 }
                 Divider()
                 Button(ctx.s.dashboard) { AppActions.openDashboard() }
-                Button(ctx.s.delete, role: .destructive) { AppActions.confirmDelete(noteID) }
+                Button(ctx.s.delete, role: .destructive) { AppActions.deleteNote(noteID) }
             } label: {
                 Image(systemName: "ellipsis")
                     .frame(width: NoteChromeButtonStyle.slot.width, height: NoteChromeButtonStyle.slot.height).contentShape(Rectangle())

@@ -38,6 +38,19 @@ struct Strings {
     var cancel, deleteConfirmFormat, deleteConfirmBody: String // deleteConfirmFormat: {title}
     var removeStageFormat, removeStageBodyFormat: String // {stage} · {count} {target}
     var noResults, clearSearch, openSystemSettings, alarmPassed: String
+    var trash, restore, deleteForever, emptyTrash, emptyTrashConfirmFormat, trashHintFormat, trashEmpty, movedToTrash, undo: String // {count} · {days}
+    var backups, lastBackup, backupNone, backupHintFormat, openBackups, restoreBackup: String // backupHintFormat: {count}
+    var restoreConfirmTitle, restoreConfirmBody, restoreFailed, restoreNoCopy, saveFailedTitle, saveFailedBody: String
+    var exportMarkdown, exportPrompt, exportFailed: String
+
+    func emptyTrashConfirm(_ count: Int) -> String { emptyTrashConfirmFormat.replacingOccurrences(of: "{count}", with: "\(count)") }
+    func trashHint(_ days: Int) -> String { trashHintFormat.replacingOccurrences(of: "{days}", with: "\(days)") }
+    func backupHint(_ count: Int) -> String { backupHintFormat.replacingOccurrences(of: "{count}", with: "\(count)") }
+    /// A stage renamed to nothing falls back to its built-in (or generic) name instead of showing blank.
+    func stageName(_ stage: Stage) -> String {
+        if let name = stage.customName, !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
+        return stageNames[stage.id] ?? newStageName
+    }
 
     func deleteConfirm(_ title: String) -> String { deleteConfirmFormat.replacingOccurrences(of: "{title}", with: title) }
     func removeStage(_ stage: String) -> String { removeStageFormat.replacingOccurrences(of: "{stage}", with: stage) }
@@ -83,7 +96,20 @@ struct Strings {
         updateFormat: "Sticco {version} is available", checkUpdates: "Check for updates automatically", quit: "Quit Sticco",
         cancel: "Cancel", deleteConfirmFormat: "Delete “{title}”?", deleteConfirmBody: "This can’t be undone.",
         removeStageFormat: "Remove “{stage}”?", removeStageBodyFormat: "Notes in this stage ({count}) will move to “{target}”.",
-        noResults: "No matching notes", clearSearch: "Clear", openSystemSettings: "Open System Settings", alarmPassed: "Passed"
+        noResults: "No matching notes", clearSearch: "Clear", openSystemSettings: "Open System Settings", alarmPassed: "Passed",
+        trash: "Recently Deleted", restore: "Restore", deleteForever: "Delete Permanently", emptyTrash: "Delete All",
+        emptyTrashConfirmFormat: "Delete {count} notes permanently?",
+        trashHintFormat: "Deleted notes stay here for {days} days, then they are removed for good.",
+        trashEmpty: "Nothing deleted recently", movedToTrash: "Moved to Recently Deleted", undo: "Undo",
+        backups: "Backups", lastBackup: "Last backup", backupNone: "None yet",
+        backupHintFormat: "Sticco keeps a copy of your notes for each of the last {count} days you used it.",
+        openBackups: "Open Backups Folder", restoreBackup: "Restore from Backup…",
+        restoreConfirmTitle: "Replace your notes with this backup?", restoreConfirmBody: "Your current notes are saved to the backups folder first.",
+        restoreFailed: "This file couldn’t be read as Sticco notes.",
+        restoreNoCopy: "Sticco couldn’t save a copy of your current notes, so nothing was replaced. Check that the disk isn’t full and that Sticco’s folder can be written to.",
+        saveFailedTitle: "Sticco couldn’t save your notes",
+        saveFailedBody: "Your latest changes are not in the notes file yet. Check that the disk isn’t full and that Sticco’s folder can be written to. Sticco keeps trying.",
+        exportMarkdown: "Export as Markdown…", exportPrompt: "Export", exportFailed: "The notes couldn’t be exported."
     )
 
     static let ko = Strings(
@@ -118,7 +144,20 @@ struct Strings {
         updateFormat: "Sticco {version} 버전이 나왔어요", checkUpdates: "업데이트 자동 확인", quit: "Sticco 종료",
         cancel: "취소", deleteConfirmFormat: "‘{title}’ 메모를 삭제할까요?", deleteConfirmBody: "삭제한 메모는 되돌릴 수 없어요.",
         removeStageFormat: "‘{stage}’ 단계를 삭제할까요?", removeStageBodyFormat: "이 단계의 메모 {count}개는 ‘{target}’ 단계로 옮겨져요.",
-        noResults: "일치하는 메모가 없어요", clearSearch: "지우기", openSystemSettings: "시스템 설정 열기", alarmPassed: "지남"
+        noResults: "일치하는 메모가 없어요", clearSearch: "지우기", openSystemSettings: "시스템 설정 열기", alarmPassed: "지남",
+        trash: "최근 삭제한 메모", restore: "복원", deleteForever: "영구 삭제", emptyTrash: "모두 삭제",
+        emptyTrashConfirmFormat: "메모 {count}개를 영구 삭제할까요?",
+        trashHintFormat: "삭제한 메모는 {days}일 동안 여기에 있다가 완전히 지워져요.",
+        trashEmpty: "최근 삭제한 메모가 없어요", movedToTrash: "최근 삭제한 메모로 옮겼어요", undo: "되돌리기",
+        backups: "백업", lastBackup: "마지막 백업", backupNone: "아직 없음",
+        backupHintFormat: "Sticco를 사용한 최근 {count}일의 메모 사본을 날짜별로 보관해요.",
+        openBackups: "백업 폴더 열기", restoreBackup: "백업에서 복원…",
+        restoreConfirmTitle: "지금 메모를 이 백업으로 바꿀까요?", restoreConfirmBody: "지금 메모는 먼저 백업 폴더에 저장해 둬요.",
+        restoreFailed: "이 파일은 Sticco 메모로 읽을 수 없어요.",
+        restoreNoCopy: "지금 메모의 사본을 저장하지 못해서 아무것도 바꾸지 않았어요. 디스크 공간과 Sticco 폴더의 쓰기 권한을 확인해 주세요.",
+        saveFailedTitle: "메모를 저장하지 못했어요",
+        saveFailedBody: "최근 변경 내용이 아직 메모 파일에 저장되지 않았어요. 디스크 공간과 Sticco 폴더의 쓰기 권한을 확인해 주세요. 저장은 계속 다시 시도해요.",
+        exportMarkdown: "Markdown으로 내보내기…", exportPrompt: "내보내기", exportFailed: "메모를 내보내지 못했어요."
     )
 
     static let ja = Strings(
@@ -153,6 +192,19 @@ struct Strings {
         updateFormat: "Sticco {version} が利用可能です", checkUpdates: "アップデートを自動で確認", quit: "Sticcoを終了",
         cancel: "キャンセル", deleteConfirmFormat: "「{title}」を削除しますか？", deleteConfirmBody: "この操作は取り消せません。",
         removeStageFormat: "「{stage}」を削除しますか？", removeStageBodyFormat: "このステージのメモ{count}件は「{target}」に移動します。",
-        noResults: "一致するメモがありません", clearSearch: "消去", openSystemSettings: "システム設定を開く", alarmPassed: "期限切れ"
+        noResults: "一致するメモがありません", clearSearch: "消去", openSystemSettings: "システム設定を開く", alarmPassed: "期限切れ",
+        trash: "最近削除した項目", restore: "復元", deleteForever: "完全に削除", emptyTrash: "すべて削除",
+        emptyTrashConfirmFormat: "メモ{count}件を完全に削除しますか？",
+        trashHintFormat: "削除したメモは{days}日間ここに残り、その後完全に削除されます。",
+        trashEmpty: "最近削除したメモはありません", movedToTrash: "「最近削除した項目」に移動しました", undo: "元に戻す",
+        backups: "バックアップ", lastBackup: "最後のバックアップ", backupNone: "まだありません",
+        backupHintFormat: "Sticcoを使った直近{count}日分のメモのコピーを日付ごとに保管します。",
+        openBackups: "バックアップフォルダを開く", restoreBackup: "バックアップから復元…",
+        restoreConfirmTitle: "現在のメモをこのバックアップに置き換えますか？", restoreConfirmBody: "現在のメモは先にバックアップフォルダに保存されます。",
+        restoreFailed: "このファイルはSticcoのメモとして読み込めませんでした。",
+        restoreNoCopy: "現在のメモのコピーを保存できなかったため、何も置き換えていません。ディスクの空き容量と、Sticcoのフォルダに書き込めるかを確認してください。",
+        saveFailedTitle: "メモを保存できませんでした",
+        saveFailedBody: "最新の変更はまだメモファイルに保存されていません。ディスクの空き容量と、Sticcoのフォルダに書き込めるかを確認してください。保存は引き続き再試行します。",
+        exportMarkdown: "Markdownとして書き出す…", exportPrompt: "書き出す", exportFailed: "メモを書き出せませんでした。"
     )
 }

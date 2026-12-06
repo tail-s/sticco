@@ -8,6 +8,12 @@ final class NoteStore: ObservableObject {
 
     @Published private(set) var notes: [Note] = []
     @Published private(set) var stages: [Stage] = Stage.defaults
+    /// Recently Deleted: notes kept for `trashDays` after deleting, newest first.
+    @Published private(set) var trash: [Note] = []
+    /// True while the last attempt to write the notes file failed; the changes are only in memory then.
+    @Published private(set) var saveFailed = false
+
+    nonisolated static let trashDays = 30
 
     /// Bump when the file format changes in a way older versions must not overwrite.
     nonisolated static let fileVersion = 1
@@ -16,18 +22,21 @@ final class NoteStore: ObservableObject {
         var version = NoteStore.fileVersion
         var notes: [Note]
         var stages: [Stage]
+        var trash: [Note]
     }
 
     private struct RawSnapshot: Decodable {
         var version: Int?
         var notes: [Lossy<Note>]?
         var stages: [Lossy<Stage>]?
+        var trash: [Lossy<Note>]?
     }
 
     struct DecodedFile {
         var version: Int
         var notes: [Note]
         var stages: [Stage]
+        var trash: [Note] = []
     }
 
     enum LoadProblem {
@@ -52,13 +61,24 @@ final class NoteStore: ObservableObject {
         return dir
     }
 
-    private var fileURL: URL { Self.supportDirectory.appendingPathComponent("notes.json") }
+    private let directory: URL
+    private var fileURL: URL { directory.appendingPathComponent("notes.json") }
+    var backupsDirectory: URL { directory.appendingPathComponent("Backups", isDirectory: true) }
     private var saveWork: DispatchWorkItem?
     var readOnly = false
 
     func replaceAll(_ new: [Note]) { notes = new }
 
-    private init() { load() }
+    private init() {
+        directory = Self.supportDirectory
+        load()
+    }
+
+    /// A store on another folder, for tests.
+    init(directory: URL) {
+        self.directory = directory
+        load()
+    }
 
     // MARK: Notes
 
@@ -91,11 +111,51 @@ final class NoteStore: ObservableObject {
         guard let n = note(id), !n.alarm.isOn,
               n.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               n.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        delete(id)
+        notes.removeAll { $0.id == id }
+        scheduleSave()
     }
 
-    func delete(_ id: UUID) {
-        notes.removeAll { $0.id == id }
+    // MARK: Recently Deleted
+
+    /// Deleting keeps the note for `trashDays`. Its sticky closes and its alarm stops, because it leaves `notes`.
+    func moveToTrash(_ id: UUID) {
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        var note = notes.remove(at: i)
+        note.deletedAt = Date()
+        note.isOpen = false
+        trash.insert(note, at: 0)
+        scheduleSave()
+    }
+
+    /// `reopen` puts the sticky back on the desktop, for undoing a delete that closed it.
+    func restore(_ id: UUID, reopen: Bool = false) {
+        guard let i = trash.firstIndex(where: { $0.id == id }) else { return }
+        var note = trash.remove(at: i)
+        note.deletedAt = nil
+        if reopen { note.isOpen = true }
+        // Its stage may have been removed while it was away.
+        if !stages.contains(where: { $0.id == note.stageID }) { note.stageID = stages.first?.id ?? "todo" }
+        notes.insert(note, at: 0)
+        scheduleSave()
+    }
+
+    func deletePermanently(_ id: UUID) {
+        trash.removeAll { $0.id == id }
+        scheduleSave()
+    }
+
+    func emptyTrash() {
+        guard !trash.isEmpty else { return }
+        trash.removeAll()
+        scheduleSave()
+    }
+
+    /// Drops notes that have been in Recently Deleted longer than `trashDays`.
+    func purgeTrash(now: Date = Date()) {
+        let cutoff = now.addingTimeInterval(-Double(Self.trashDays) * 86_400)
+        let kept = trash.filter { ($0.deletedAt ?? now) > cutoff }
+        guard kept.count != trash.count else { return }
+        trash = kept
         scheduleSave()
     }
 
@@ -138,7 +198,18 @@ final class NoteStore: ObservableObject {
         decoder.dateDecodingStrategy = .iso8601
         let raw = try decoder.decode(RawSnapshot.self, from: data)
         guard let notes = raw.notes else { throw CocoaError(.fileReadCorruptFile) }
-        return DecodedFile(version: raw.version ?? 1, notes: notes.compactMap(\.value), stages: (raw.stages ?? []).compactMap(\.value))
+        // A hand-merged file can repeat an id; the second note gets a new one rather than being dropped.
+        var seen = Set<UUID>()
+        func unique(_ list: [Note]) -> [Note] {
+            list.map { note in
+                var note = note
+                if !seen.insert(note.id).inserted { note.id = UUID(); seen.insert(note.id) }
+                return note
+            }
+        }
+        let live = unique(notes.compactMap(\.value))
+        return DecodedFile(version: raw.version ?? 1, notes: live, stages: (raw.stages ?? []).compactMap(\.value),
+                           trash: unique((raw.trash ?? []).compactMap(\.value)))
     }
 
     /// Never starts from an empty list when a file exists but can't be read: that empty list would overwrite it.
@@ -151,13 +222,16 @@ final class NoteStore: ObservableObject {
             let file = try Self.decodeFile(Data(contentsOf: fileURL))
             notes = file.notes
             stages = file.stages.isEmpty ? Stage.defaults : file.stages
+            trash = file.trash
             if file.version > Self.fileVersion {
                 readOnly = true
                 loadProblem = .newerVersion
+            } else {
+                purgeTrash()
             }
         } catch {
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let copy = Self.supportDirectory.appendingPathComponent("notes.unreadable-\(stamp).json")
+            let copy = directory.appendingPathComponent("notes.unreadable-\(stamp).json")
             try? FileManager.default.copyItem(at: fileURL, to: copy)
             readOnly = true
             loadProblem = .unreadable(copy)
@@ -176,8 +250,47 @@ final class NoteStore: ObservableObject {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(Snapshot(notes: notes, stages: stages)) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        guard let data = try? encoder.encode(Snapshot(notes: notes, stages: stages, trash: trash)) else { return }
+        // The folder may have been removed while Sticco was running.
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Yesterday's file is set aside before today's first save replaces it.
+        Backups.backUpIfNeeded(fileURL, in: backupsDirectory)
+        do {
+            try data.write(to: fileURL, options: .atomic)
+            if saveFailed { saveFailed = false }
+        } catch {
+            if !saveFailed { saveFailed = true }
+            // Keep trying: until a save goes through, the changes exist only in memory.
+            saveWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.saveNow() }
+            saveWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+        }
+    }
+
+    // MARK: Backups
+
+    var lastBackupDate: Date? {
+        Backups.list(in: backupsDirectory).compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max()
+    }
+
+    /// Replaces everything with a backup (or any Sticco notes file). The current file is copied aside first,
+    /// and saving resumes even if the store was read-only because its own file couldn't be read.
+    func restoreBackup(from url: URL) throws {
+        let file = try Self.decodeFile(Data(contentsOf: url))
+        guard file.version <= Self.fileVersion else { throw CocoaError(.fileReadUnknown) }
+        saveNow()
+        // The promised copy of the current notes comes first: nothing is replaced without it.
+        guard readOnly || !saveFailed else { throw CocoaError(.fileWriteUnknown) }
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            guard Backups.copyAside(fileURL, in: backupsDirectory) != nil else { throw CocoaError(.fileWriteUnknown) }
+        }
+        notes = file.notes
+        stages = file.stages.isEmpty ? Stage.defaults : file.stages
+        trash = file.trash
+        readOnly = false
+        loadProblem = nil
+        saveNow()
     }
 
     private static func welcomeNotes() -> [Note] {

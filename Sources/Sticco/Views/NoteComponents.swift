@@ -21,11 +21,7 @@ struct ThemeContext {
     func font(_ size: Double, _ weight: NSFont.Weight = .regular) -> Font {
         FontKit.font(theme: fontThemeID, size: size, weight: weight, language: language)
     }
-    /// A stage renamed to nothing falls back to its built-in (or generic) name instead of showing blank.
-    func stageName(_ stage: Stage) -> String {
-        if let name = stage.customName, !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
-        return s.stageNames[stage.id] ?? s.newStageName
-    }
+    func stageName(_ stage: Stage) -> String { s.stageName(stage) }
 }
 
 /// The system scroll bar style, observable: AppKit only settles it a moment after launch and changes it when a mouse is plugged in.

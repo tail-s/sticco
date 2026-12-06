@@ -77,6 +77,8 @@ struct Note: Codable, Identifiable, Equatable {
     var frame: CodableRect?
     var createdAt = Date()
     var updatedAt = Date()
+    /// Set while the note sits in Recently Deleted.
+    var deletedAt: Date?
 
     var lines: [NoteLine] { NoteLine.parse(body) }
 
@@ -154,6 +156,7 @@ extension Note {
         frame = c.value(.frame, d.frame)
         createdAt = c.value(.createdAt, d.createdAt)
         updatedAt = c.value(.updatedAt, d.updatedAt)
+        deletedAt = c.value(.deletedAt, nil)
     }
 }
 

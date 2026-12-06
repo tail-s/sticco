@@ -25,6 +25,7 @@ struct SettingsPaneView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.chrome) private var chrome
     @ObservedObject private var alarms = AlarmScheduler.shared
+    @State private var lastBackup: Date?
     let pane: SettingsPane
 
     var body: some View {
@@ -108,6 +109,28 @@ struct SettingsPaneView: View {
                     Toggle(s.checkUpdates, isOn: $settings.checkForUpdates).toggleStyle(.switch).labelsHidden()
                 }
             }
+            SettingsGroup(title: s.backups) {
+                SettingsRow(s.lastBackup) {
+                    Group {
+                        if let lastBackup { Text(lastBackup, format: .relative(presentation: .named)) } else { Text(s.backupNone) }
+                    }
+                    .foregroundStyle(chrome.secondary.color)
+                }
+                Divider().padding(.leading, 14)
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(s.openBackups) {
+                        try? FileManager.default.createDirectory(at: store.backupsDirectory, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(store.backupsDirectory)
+                    }
+                    Button(s.restoreBackup) {
+                        AppActions.restoreFromBackup()
+                        lastBackup = store.lastBackupDate
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+            Text(s.backupHint(Backups.keep)).font(.system(size: 11)).foregroundStyle(chrome.secondary.color)
             // Only shown when it applies: with notifications turned off, alarms never reach the user.
             if alarms.denied {
                 HStack {
@@ -117,7 +140,10 @@ struct SettingsPaneView: View {
                 }
             }
         }
-        .task { await alarms.refreshDenied() }
+        .task {
+            lastBackup = store.lastBackupDate
+            await alarms.refreshDenied()
+        }
     }
 
     // MARK: Appearance
