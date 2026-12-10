@@ -168,6 +168,15 @@ final class NoteStore: ObservableObject {
         update(id) { $0.alarm.setOn(on) }
     }
 
+    /// An alarm's "Mark as Done": the note moves to the done stage, and a one-off alarm has done its job.
+    func markDone(_ id: UUID) {
+        let done = stages.last { $0.tone == .done } ?? stages.last
+        update(id) {
+            if let done { $0.stageID = done.id }
+            if $0.alarm.repeatRule == .never { $0.alarm.isOn = false }
+        }
+    }
+
     func setAlarmRepeat(_ id: UUID, _ rule: RepeatRule) {
         update(id) { $0.alarm.setRepeat(rule) }
     }

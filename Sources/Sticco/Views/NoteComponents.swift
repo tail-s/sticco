@@ -7,7 +7,8 @@ struct ThemeContext {
     let palette: Palette
     let fontThemeID: String
     let language: AppLanguage
-    var style: NoteStyle { theme.note }
+    /// The theme's note style with the user's text size applied.
+    let style: NoteStyle
     var s: Strings { language.strings }
 
     @MainActor
@@ -16,10 +17,17 @@ struct ThemeContext {
         palette = theme.palette(scheme)
         fontThemeID = settings.fontThemeID ?? theme.defaultFontTheme
         language = settings.language
+        var scaled = theme.note
+        scaled.titleSize *= settings.textScale
+        scaled.bodySize *= settings.textScale
+        style = scaled
     }
 
     func font(_ size: Double, _ weight: NSFont.Weight = .regular) -> Font {
         FontKit.font(theme: fontThemeID, size: size, weight: weight, language: language)
+    }
+    func nsFont(_ size: Double, _ weight: NSFont.Weight = .regular) -> NSFont {
+        FontKit.nsFont(theme: fontThemeID, size: size, weight: weight, language: language)
     }
     func stageName(_ stage: Stage) -> String { s.stageName(stage) }
 }

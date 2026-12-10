@@ -7,7 +7,14 @@ import UserNotifications
 final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = AlarmScheduler()
     private var bag = Set<AnyCancellable>()
+    /// The notes whose alarm was on at the last sync, to tell when one is switched off.
+    private var armed = Set<String>()
     private let prefix = "sticco.alarm."
+    private let snoozePrefix = "sticco.snooze."
+    private nonisolated static let category = "sticco.alarm"
+    private nonisolated static let snoozeAction = "sticco.snooze"
+    private nonisolated static let doneAction = "sticco.done"
+    nonisolated static let snoozeMinutes = 10
 
     /// True while macOS will not deliver Sticco's alarms. The one source for every "notifications are off" hint.
     @Published private(set) var denied = false
@@ -21,6 +28,15 @@ final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenter
 
     func start() {
         center?.delegate = self
+        registerActions()
+        armed = Set(NoteStore.shared.notes.filter { $0.alarm.isOn }.map { $0.id.uuidString })
+        // The buttons and the "Untitled" fallback on a notification are in the app's language.
+        AppSettings.shared.$language.dropFirst().receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.registerActions()
+                self?.sync(NoteStore.shared.notes)
+            }
+            .store(in: &bag)
         NoteStore.shared.$notes
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] notes in self?.sync(notes) }
@@ -35,6 +51,22 @@ final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenter
     func refreshDenied() async {
         let now = await notificationsDenied()
         if now != denied { denied = now }
+    }
+
+    /// The two buttons on an alarm: remind again shortly, or mark the note as done.
+    private func registerActions() {
+        guard let center else { return }
+        let s = AppSettings.shared.strings
+        let snooze = UNNotificationAction(identifier: Self.snoozeAction, title: s.alarmSnooze(Self.snoozeMinutes), options: [])
+        let done = UNNotificationAction(identifier: Self.doneAction, title: s.alarmDone, options: [])
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [snooze, done], intentIdentifiers: [])])
+    }
+
+    /// One extra notification a few minutes from now, whatever the alarm's own schedule is.
+    func snooze(_ id: UUID) {
+        guard let center, let note = NoteStore.shared.note(id) else { return }
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(Self.snoozeMinutes * 60), repeats: false)
+        center.add(UNNotificationRequest(identifier: snoozePrefix + id.uuidString, content: content(for: note), trigger: trigger))
     }
 
     func requestAuthorization() {
@@ -52,16 +84,26 @@ final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenter
     func sync(_ notes: [Note]) {
         guard let center else { return }
         if notes.contains(where: { $0.alarm.isOn }) { requestAuthorization() }
-        let prefix = self.prefix
+        let prefix = self.prefix, snoozePrefix = self.snoozePrefix
         let requests = notes.filter { $0.alarm.isOn }.flatMap(makeRequests)
+        // A snoozed reminder goes away with its alarm: when the note is deleted, marked done or its alarm is switched off.
+        // One asked for while the alarm was already off stays: the user asked for it.
+        let nowArmed = Set(notes.filter { $0.alarm.isOn }.map { $0.id.uuidString })
+        let disarmed = armed.subtracting(nowArmed), existing = Set(notes.map { $0.id.uuidString })
+        armed = nowArmed
         center.getPendingNotificationRequests { pending in
-            let stale = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
+            let stale = pending.map(\.identifier).filter { id in
+                if id.hasPrefix(prefix) { return true }
+                guard id.hasPrefix(snoozePrefix) else { return false }
+                let note = String(id.dropFirst(snoozePrefix.count))
+                return disarmed.contains(note) || !existing.contains(note)
+            }
             center.removePendingNotificationRequests(withIdentifiers: stale)
             for r in requests { center.add(r) }
         }
     }
 
-    private func makeRequests(_ note: Note) -> [UNNotificationRequest] {
+    private func content(for note: Note) -> UNNotificationContent {
         let s = AppSettings.shared.strings
         let content = UNMutableNotificationContent()
         content.title = note.title.isEmpty ? s.untitled : note.title
@@ -69,6 +111,12 @@ final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenter
         content.sound = AppSettings.shared.alarmSound ? .default : nil
         content.userInfo = ["noteID": note.id.uuidString]
         content.threadIdentifier = note.id.uuidString
+        content.categoryIdentifier = Self.category
+        return content
+    }
+
+    private func makeRequests(_ note: Note) -> [UNNotificationRequest] {
+        let content = content(for: note)
 
         let cal = Calendar.current
         let hm = cal.dateComponents([.hour, .minute], from: note.alarm.date)
@@ -102,8 +150,18 @@ final class AlarmScheduler: NSObject, ObservableObject, UNUserNotificationCenter
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let idString = response.notification.request.content.userInfo["noteID"] as? String
+        let action = response.actionIdentifier
         Task { @MainActor in
-            if let idString, let id = UUID(uuidString: idString) { NoteWindowManager.shared.open(id) }
+            guard let idString, let id = UUID(uuidString: idString) else { return }
+            switch action {
+            case Self.snoozeAction: AlarmScheduler.shared.snooze(id)
+            case Self.doneAction: NoteStore.shared.markDone(id)
+            case UNNotificationDefaultActionIdentifier:
+                // The note can be gone by now (deleted after the alarm rang): show what a Dock click shows.
+                if NoteStore.shared.note(id) != nil { NoteWindowManager.shared.open(id) }
+                else if !NoteWindowManager.shared.bringOpenNotesToFront() { AppActions.openDashboard() }
+            default: break
+            }
         }
         completionHandler()
     }

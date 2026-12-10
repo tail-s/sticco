@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shows the last backup, opens the folder, and can restore from a backup (your current notes are set aside first).
 - **Export as Markdown** (File menu): one `.md` file per note, with checklists as task lists.
 - If the notes file can't be saved, Sticco says so and keeps trying.
+- **Lists continue by themselves**: press Return on a `[ ]` or `- ` line and the next item is started for you;
+  Return on an empty item ends the list.
+- **Text size**: View → Bigger Text / Smaller Text (⌘+ / ⌘−), or Settings → Appearance → Text size.
+- **Show stickies on all desktops** (Settings → General), so they stay with you when you switch desktops.
+- Alarms have two buttons: **Remind Me in 10 Minutes** and **Mark as Done** (moves the note to the done stage).
 - Removing a stage that still has notes asks first.
 - An alarm whose time has passed is shown crossed out, on the sticky and in the dashboard.
 - Where you set an alarm, Sticco tells you when notifications are turned off for it and offers a button to System Settings.
@@ -21,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - Click anywhere in a note's body to start typing, not only on a line of text.
+- Text no longer shifts when you start editing a note: the editor keeps the note's line spacing.
 - The pin, ⋯ and close buttons are easier to hit and react to the pointer; a pinned note shows a highlighted pin.
 - The alarm switch sits next to the bell it belongs to.
 - Board: columns share the window's width, so every stage is visible; the column you drag over lights up; empty columns
@@ -44,6 +50,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Board cards broke titles in the middle of a word and cut off the alarm time.
 - After deleting a note the inspector said there were no notes while the list still had some.
 - A stage renamed to nothing showed up blank.
+- Undo while editing a note changed the text on screen but not the saved note.
+- Stickies could be resized smaller than their minimum size; it now also grows with bigger text.
 
 ## [0.1.2] - 2026-11-26
 

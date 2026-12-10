@@ -11,7 +11,6 @@ struct NoteView: View {
     @State private var showAlarm = false
     @State private var menuHover = false
     @ObservedObject private var scrollers = ScrollerStyle.shared
-    @FocusState private var bodyFocused: Bool
     @FocusState private var titleFocused: Bool
 
     var body: some View {
@@ -57,14 +56,10 @@ struct NoteView: View {
 
             Group {
                 if editing {
-                    TextEditor(text: binding(\.body))
-                        .font(ctx.font(st.bodySize))
-                        .scrollContentBackground(.hidden)
-                        .scrollIndicators(indicators)
-                        .focused($bodyFocused)
-                        .onExitCommand { editing = false }
+                    // 9 + the text view's own 5pt inset puts the text where the rendered lines are.
+                    BodyEditor(text: binding(\.body), font: ctx.nsFont(st.bodySize), color: NSColor(ink), surface: surface,
+                               showsScroller: !scrollers.legacy) { editing = false }
                         .padding(.horizontal, 9)
-                        .environment(\.colorScheme, surface)
                 } else {
                     // The whole body area starts editing, not just the lines of text in it.
                     GeometryReader { geo in
@@ -80,14 +75,13 @@ struct NoteView: View {
                             .padding(.horizontal, 14)
                             .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
                             .contentShape(Rectangle())
-                            .onTapGesture { editing = true; DispatchQueue.main.async { bodyFocused = true } }
+                            .onTapGesture { editing = true }
                         }
                         .scrollIndicators(indicators)
                     }
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            .onChange(of: bodyFocused) { _, focused in if !focused { editing = false } }
 
             footer(note, ctx, ink, surface)
         }
@@ -110,7 +104,7 @@ struct NoteView: View {
             .textFieldStyle(.plain)
             .focused($titleFocused)
             // Return in the subtitle continues in the body. Deferred so an IME commits its text first.
-            .onSubmit { DispatchQueue.main.async { editing = true; DispatchQueue.main.async { bodyFocused = true } } }
+            .onSubmit { DispatchQueue.main.async { editing = true } }
             .font(ctx.font(ctx.style.titleSize, .bold))
             // TitleRow caps the field at the note's width: at rest a longer subtitle ends in an ellipsis.
             .truncationMode(.tail)

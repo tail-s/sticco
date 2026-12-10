@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Sticco
 
@@ -164,7 +165,7 @@ final class LanguageTests: XCTestCase {
             let body = s.removeStageBody(count: 3, target: "Done")
             XCTAssertTrue(body.contains("3") && body.contains("Done"))
             XCTAssertFalse(body.contains("{"))
-            for text in [s.emptyTrashConfirm(4), s.trashHint(30), s.backupHint(14), s.updateAvailable("1.0")] {
+            for text in [s.emptyTrashConfirm(4), s.trashHint(30), s.backupHint(14), s.updateAvailable("1.0"), s.alarmSnooze(10)] {
                 XCTAssertFalse(text.contains("{"), text)
             }
         }
@@ -402,5 +403,181 @@ final class MarkdownExportTests: XCTestCase {
         XCTAssertEqual(count, 2)
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("out").path).sorted()
         XCTAssertEqual(names, ["Same 2.md", "Same.md"])
+    }
+}
+
+final class ListContinuationTests: XCTestCase {
+    private func edit(_ text: String, at location: Int? = nil) -> ListContinuation.Edit? {
+        ListContinuation.edit(in: text, at: location ?? (text as NSString).length)
+    }
+
+    func testReturnContinuesTheListTheCursorIsIn() {
+        XCTAssertEqual(edit("[ ] milk"), .init(range: NSRange(location: 8, length: 0), replacement: "\n[ ] "))
+        XCTAssertEqual(edit("[x] done")?.replacement, "\n[ ] ", "a ticked box continues as an empty one")
+        XCTAssertEqual(edit("[] short")?.replacement, "\n[ ] ")
+        XCTAssertEqual(edit("- 우유")?.replacement, "\n- ")
+        XCTAssertEqual(edit("• a")?.replacement, "\n• ")
+        XCTAssertEqual(edit("* a")?.replacement, "\n* ")
+        XCTAssertEqual(edit("  - nested")?.replacement, "\n  - ", "the indent is kept")
+    }
+
+    func testReturnInTheMiddleSplitsTheItem() {
+        XCTAssertEqual(edit("[ ] Buy milk", at: 8), .init(range: NSRange(location: 8, length: 0), replacement: "\n[ ] "))
+        XCTAssertEqual(edit("a\n- one\nb", at: 7)?.range, NSRange(location: 7, length: 0), "only the cursor's own line counts")
+    }
+
+    func testReturnOnAnEmptyItemEndsTheList() {
+        XCTAssertEqual(edit("[ ] "), .init(range: NSRange(location: 0, length: 4), replacement: ""))
+        XCTAssertEqual(edit("a\n- \nb", at: 4), .init(range: NSRange(location: 2, length: 2), replacement: ""))
+        XCTAssertEqual(edit("  [x]"), .init(range: NSRange(location: 0, length: 5), replacement: ""))
+    }
+
+    func testPlainLinesAndTheMarkerItselfGetAnOrdinaryLineBreak() {
+        XCTAssertNil(edit("hello"))
+        XCTAssertNil(edit(""))
+        XCTAssertNil(edit("-no space"))
+        XCTAssertNil(edit("[link] text"))
+        XCTAssertNil(edit("[ ] milk", at: 0), "before the marker")
+        XCTAssertNil(edit("[ ] milk", at: 2), "inside the marker")
+        XCTAssertNil(edit("- a\n", at: 4), "the empty line after a list")
+        XCTAssertNil(edit("- a", at: 99), "a position outside the text")
+    }
+}
+
+@MainActor
+extension ListContinuationTests {
+    func testLinesAreSplitTheWayTheNoteIsRendered() {
+        // With "\r\n" line endings the "\r" is part of the line break, so Return on the empty item still ends the list.
+        XCTAssertEqual(ListContinuation.edit(in: "- \r\n- b", at: 2), .init(range: NSRange(location: 0, length: 2), replacement: ""))
+        // A line separator doesn't start a new line in the rendered note, so the "- " after it is no list.
+        XCTAssertNil(ListContinuation.edit(in: "x\u{2028}- b", at: 5))
+    }
+}
+
+final class BodyEditorTests: XCTestCase {
+    /// A text view driven the way AppKit drives it: Return arrives as the `insertNewline:` command.
+    private func pressReturn(in text: String, at location: Int? = nil) -> (view: String, bound: String, handled: Bool) {
+        var bound = text
+        let editor = BodyEditor(text: Binding(get: { bound }, set: { bound = $0 }), font: .systemFont(ofSize: 13), color: .black,
+                                surface: .light) {}
+        let coordinator = editor.makeCoordinator()
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        view.delegate = coordinator
+        view.string = text
+        view.setSelectedRange(NSRange(location: location ?? (text as NSString).length, length: 0))
+        let handled = coordinator.textView(view, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        return (view.string, bound, handled)
+    }
+
+    func testReturnContinuesAChecklistAndTellsTheBinding() {
+        let result = pressReturn(in: "[x] Write notes")
+        XCTAssertTrue(result.handled)
+        XCTAssertEqual(result.view, "[x] Write notes\n[ ] ")
+        XCTAssertEqual(result.bound, result.view)
+    }
+
+    func testReturnOnAnEmptyItemRemovesTheMarker() {
+        let result = pressReturn(in: "- a\n- ")
+        XCTAssertTrue(result.handled)
+        XCTAssertEqual(result.view, "- a\n")
+        XCTAssertEqual(result.bound, "- a\n")
+    }
+
+    func testPlainTextIsLeftToTheTextView() {
+        let result = pressReturn(in: "hello")
+        XCTAssertFalse(result.handled)
+        XCTAssertEqual(result.view, "hello")
+    }
+
+    func testEditsTheTextViewDoesNotAnnounceStillReachTheNote() {
+        var bound = "keep this"
+        let editor = BodyEditor(text: Binding(get: { bound }, set: { bound = $0 }), font: .systemFont(ofSize: 13), color: .black,
+                                surface: .light) {}
+        let coordinator = editor.makeCoordinator()
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        view.string = bound
+        view.textStorage?.delegate = coordinator
+        // What undo does in TextKit 2: it edits the storage directly, without textDidChange.
+        view.textStorage?.replaceCharacters(in: NSRange(location: 5, length: 4), with: "it all")
+        XCTAssertEqual(bound, "keep it all")
+
+        coordinator.replacing = true
+        view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 11), with: "from the note")
+        XCTAssertEqual(bound, "keep it all", "the note's own text being put in is not written back")
+    }
+
+    func testEscEndsTheEdit() {
+        var ended = false
+        let editor = BodyEditor(text: .constant("x"), font: .systemFont(ofSize: 13), color: .black, surface: .light) { ended = true }
+        XCTAssertTrue(editor.makeCoordinator().textView(NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:))))
+        XCTAssertTrue(ended)
+    }
+}
+
+final class TextSizeTests: XCTestCase {
+    func testStepsStayWithinTheList() {
+        XCTAssertEqual(AppSettings.textScale(steppedFrom: 1, by: 1), 1.15)
+        XCTAssertEqual(AppSettings.textScale(steppedFrom: 1, by: -1), 0.85)
+        XCTAssertEqual(AppSettings.textScale(steppedFrom: 1.5, by: 1), 1.5)
+        XCTAssertEqual(AppSettings.textScale(steppedFrom: 0.85, by: -1), 0.85)
+        XCTAssertEqual(AppSettings.textScale(steppedFrom: 1.2, by: 0), 1.15, "a stored value that is not a step snaps to the nearest one")
+        XCTAssertEqual(AppSettings.textScale(steppedFrom: 99, by: 0), 1.5)
+    }
+}
+
+@MainActor
+final class AlarmActionTests: XCTestCase {
+    func testMarkDoneMovesTheNoteToTheDoneStageAndStopsAOneOffAlarm() {
+        let dir = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = NoteStore(directory: dir)
+        let once = store.createNote(), daily = store.createNote()
+        store.update(once.id) { $0.alarm.isOn = true }
+        store.update(daily.id) { $0.alarm.isOn = true; $0.alarm.repeatRule = .daily }
+
+        store.markDone(once.id)
+        store.markDone(daily.id)
+        XCTAssertEqual(store.note(once.id)?.stageID, "done")
+        XCTAssertEqual(store.note(once.id)?.alarm.isOn, false)
+        XCTAssertEqual(store.note(daily.id)?.stageID, "done")
+        XCTAssertEqual(store.note(daily.id)?.alarm.isOn, true, "a repeating alarm keeps repeating")
+    }
+
+    func testMarkDoneUsesTheLastStageWhenThereIsNoDoneStage() {
+        let dir = scratchFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = NoteStore(directory: dir)
+        store.setStages([Stage.defaults[0], Stage(id: "review", customName: "Review", tone: .custom)])
+        let note = store.createNote()
+        store.markDone(note.id)
+        XCTAssertEqual(store.note(note.id)?.stageID, "review")
+    }
+}
+
+@MainActor
+final class BodyEditorKeyTests: XCTestCase {
+    /// The real path of a key press: keyDown → the input system → `insertNewline:` → the editor's delegate.
+    func testAReturnKeyPressContinuesTheList() throws {
+        var bound = "- alpha"
+        let editor = BodyEditor(text: Binding(get: { bound }, set: { bound = $0 }), font: .systemFont(ofSize: 13), color: .black,
+                                surface: .light) {}
+        let coordinator = editor.makeCoordinator()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        view.delegate = coordinator
+        view.string = bound
+        window.contentView?.addSubview(view)
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: 7, length: 0))
+
+        let press = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                   context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        view.keyDown(with: press)
+        XCTAssertEqual(view.string, "- alpha\n- ")
+        XCTAssertEqual(bound, "- alpha\n- ")
+
+        view.keyDown(with: press)
+        XCTAssertEqual(view.string, "- alpha\n", "Return on the empty item ends the list")
+        XCTAssertEqual(bound, "- alpha\n")
     }
 }

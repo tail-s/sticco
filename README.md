@@ -46,11 +46,12 @@ Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
 | To… | Do this |
 |---|---|
 | Create a note | Press **⌥⌘N** anywhere, or click the menu bar icon → **New Note**. Type the subtitle, then press Return to write the note |
-| Write a checklist | Start lines with `[ ]` — click the box to tick it (`[x]`) |
-| Add bullets | Start lines with `- ` |
+| Write a checklist | Start a line with `[ ]` — click the box to tick it (`[x]`). Press Return and the next item is started for you |
+| Add bullets | Start a line with `- `. Return continues the list; Return on an empty item ends it |
 | Edit text | Click anywhere in the note; press **Esc** or click elsewhere when you're done |
 | Change the stage | Click the stage label, or right-click it to pick one |
-| Set an alarm | Click the bell at the bottom of the note, choose a time and how often |
+| Set an alarm | Click the bell at the bottom of the note, choose a time and how often. When it rings you can snooze it for 10 minutes or mark the note as done |
+| Make text bigger or smaller | **⌘+** / **⌘−**, or Settings → Appearance → Text size |
 | Keep a note on top | Click the pin |
 | Change the color | Click **⋯** → Color |
 | Put a note away | Click **×** — it stays in the dashboard, double-click it to bring it back |
@@ -67,8 +68,8 @@ You can change this later in **System Settings → Notifications → Sticco**.
 
 Open **Settings** with ⌘, or from the bottom of the dashboard sidebar:
 
-- **General** — language, light/dark mode, open at login, alarm sound.
-- **Appearance** — pick a theme and a font style.
+- **General** — language, light/dark mode, open at login, stickies on all desktops, alarm sound, backups.
+- **Appearance** — pick a theme, a font style and the text size.
 - **Stages** — rename stages, change their order, or add your own (for example *Waiting*).
 
 | Default | Glass | Paper | Ink | Pop |

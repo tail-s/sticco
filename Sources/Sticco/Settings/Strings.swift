@@ -42,6 +42,9 @@ struct Strings {
     var backups, lastBackup, backupNone, backupHintFormat, openBackups, restoreBackup: String // backupHintFormat: {count}
     var restoreConfirmTitle, restoreConfirmBody, restoreFailed, restoreNoCopy, saveFailedTitle, saveFailedBody: String
     var exportMarkdown, exportPrompt, exportFailed: String
+    var textSize, textBigger, textSmaller, textDefault, allSpaces, alarmSnoozeFormat, alarmDone: String // alarmSnoozeFormat: {minutes}
+
+    func alarmSnooze(_ minutes: Int) -> String { alarmSnoozeFormat.replacingOccurrences(of: "{minutes}", with: "\(minutes)") }
 
     func emptyTrashConfirm(_ count: Int) -> String { emptyTrashConfirmFormat.replacingOccurrences(of: "{count}", with: "\(count)") }
     func trashHint(_ days: Int) -> String { trashHintFormat.replacingOccurrences(of: "{days}", with: "\(days)") }
@@ -109,7 +112,9 @@ struct Strings {
         restoreNoCopy: "Sticco couldn’t save a copy of your current notes, so nothing was replaced. Check that the disk isn’t full and that Sticco’s folder can be written to.",
         saveFailedTitle: "Sticco couldn’t save your notes",
         saveFailedBody: "Your latest changes are not in the notes file yet. Check that the disk isn’t full and that Sticco’s folder can be written to. Sticco keeps trying.",
-        exportMarkdown: "Export as Markdown…", exportPrompt: "Export", exportFailed: "The notes couldn’t be exported."
+        exportMarkdown: "Export as Markdown…", exportPrompt: "Export", exportFailed: "The notes couldn’t be exported.",
+        textSize: "Text size", textBigger: "Bigger Text", textSmaller: "Smaller Text", textDefault: "Default Text Size",
+        allSpaces: "Show stickies on all desktops", alarmSnoozeFormat: "Remind Me in {minutes} Minutes", alarmDone: "Mark as Done"
     )
 
     static let ko = Strings(
@@ -157,7 +162,9 @@ struct Strings {
         restoreNoCopy: "지금 메모의 사본을 저장하지 못해서 아무것도 바꾸지 않았어요. 디스크 공간과 Sticco 폴더의 쓰기 권한을 확인해 주세요.",
         saveFailedTitle: "메모를 저장하지 못했어요",
         saveFailedBody: "최근 변경 내용이 아직 메모 파일에 저장되지 않았어요. 디스크 공간과 Sticco 폴더의 쓰기 권한을 확인해 주세요. 저장은 계속 다시 시도해요.",
-        exportMarkdown: "Markdown으로 내보내기…", exportPrompt: "내보내기", exportFailed: "메모를 내보내지 못했어요."
+        exportMarkdown: "Markdown으로 내보내기…", exportPrompt: "내보내기", exportFailed: "메모를 내보내지 못했어요.",
+        textSize: "글자 크기", textBigger: "글자 크게", textSmaller: "글자 작게", textDefault: "기본 글자 크기",
+        allSpaces: "모든 데스크톱에 스티커 표시", alarmSnoozeFormat: "{minutes}분 뒤 다시 알림", alarmDone: "완료로 표시"
     )
 
     static let ja = Strings(
@@ -205,6 +212,8 @@ struct Strings {
         restoreNoCopy: "現在のメモのコピーを保存できなかったため、何も置き換えていません。ディスクの空き容量と、Sticcoのフォルダに書き込めるかを確認してください。",
         saveFailedTitle: "メモを保存できませんでした",
         saveFailedBody: "最新の変更はまだメモファイルに保存されていません。ディスクの空き容量と、Sticcoのフォルダに書き込めるかを確認してください。保存は引き続き再試行します。",
-        exportMarkdown: "Markdownとして書き出す…", exportPrompt: "書き出す", exportFailed: "メモを書き出せませんでした。"
+        exportMarkdown: "Markdownとして書き出す…", exportPrompt: "書き出す", exportFailed: "メモを書き出せませんでした。",
+        textSize: "文字サイズ", textBigger: "文字を大きく", textSmaller: "文字を小さく", textDefault: "標準の文字サイズ",
+        allSpaces: "すべてのデスクトップに付箋を表示", alarmSnoozeFormat: "{minutes}分後に再通知", alarmDone: "完了にする"
     )
 }

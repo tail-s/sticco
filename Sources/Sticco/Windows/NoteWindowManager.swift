@@ -22,6 +22,9 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         settings.$themeID.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.refreshStyles() } }
             .store(in: &bag)
+        settings.$showOnAllSpaces.dropFirst().receive(on: RunLoop.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.refreshStyles() } }
+            .store(in: &bag)
         store.$notes.receive(on: RunLoop.main)
             .sink { [weak self] notes in self?.reconcile(notes) }
             .store(in: &bag)
@@ -55,7 +58,6 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         w.isReleasedWhenClosed = false
         w.tabbingMode = .disallowed
         w.minSize = NSSize(width: 220, height: 150)
-        w.collectionBehavior = [.fullScreenAuxiliary]
         w.delegate = self
         let host = NSHostingView(rootView: NoteView(noteID: id)
             .environmentObject(store).environmentObject(settings).environmentObject(ThemeStore.shared))
@@ -109,6 +111,8 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
 
     private func apply(_ note: Note, to w: NoteWindow) {
         w.level = note.keepOnTop ? .floating : .normal
+        // On all desktops, a sticky stays on screen when the user switches to another one.
+        w.collectionBehavior = settings.showOnAllSpaces ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.fullScreenAuxiliary]
         let style = ThemeStore.shared.theme(settings.themeID).note
         w.hasShadow = style.shadow == .soft
     }
@@ -153,6 +157,13 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
     }
 
     // MARK: NSWindowDelegate
+
+    /// The smallest a sticky can be dragged to: taller with bigger text, so the footer and a line of the body still fit.
+    /// Enforced here rather than with `minSize`, which the SwiftUI hosting view resets to zero whenever the note changes.
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        let minHeight = (150 * max(1, settings.textScale)).rounded()
+        return NSSize(width: max(frameSize.width, 220), height: max(frameSize.height, minHeight))
+    }
 
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NoteWindow else { return }

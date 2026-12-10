@@ -792,7 +792,6 @@ private struct NoteInspector: View {
     @EnvironmentObject var store: NoteStore
     @State private var editingText = false
     @ObservedObject private var alarms = AlarmScheduler.shared
-    @FocusState private var bodyFocused: Bool
 
     var body: some View {
         let s = ctx.s
@@ -826,7 +825,7 @@ private struct NoteInspector: View {
                         }
                         Spacer()
                         // An icon, because the word "Done" would sit right under the "Done" stage.
-                        Button { if editingText { editingText = false } else { beginEdit() } } label: {
+                        Button { editingText.toggle() } label: {
                             Label(editingText ? s.done : s.edit, systemImage: editingText ? "checkmark.circle.fill" : "pencil")
                                 .labelStyle(.iconOnly).font(.system(size: 13, weight: .semibold))
                                 .frame(width: 24, height: 20, alignment: .trailing).contentShape(Rectangle())
@@ -836,11 +835,10 @@ private struct NoteInspector: View {
                     Group {
                         if editingText {
                             // 9 + the editor's own 5pt inset keeps the text where the rendered lines were.
-                            TextEditor(text: bind(\.body)).font(ctx.font(cardStyle.bodySize)).scrollContentBackground(.hidden)
-                                .scrollIndicators(.never)
+                            BodyEditor(text: bind(\.body), font: ctx.nsFont(cardStyle.bodySize), color: NSColor(colors.ink.color),
+                                       surface: colors.ink.isDark ? .light : .dark, showsScroller: false,
+                                       growsWithText: true, minHeight: 140) { editingText = false }
                                 .frame(minHeight: 140)
-                                .focused($bodyFocused)
-                                .onExitCommand { editingText = false }
                                 .padding(.horizontal, 9).padding(.vertical, 14)
                         } else {
                             Group {
@@ -853,13 +851,13 @@ private struct NoteInspector: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
                             .contentShape(Rectangle())
-                            .onTapGesture { beginEdit() }
+                            // Same gesture as on a sticky: clicking the body opens the editor with the cursor in it.
+                            .onTapGesture { editingText = true }
                         }
                     }
                     .foregroundStyle(colors.ink.color)
                     .background(NoteBackground(style: cardStyle, colors: NoteColors(bg: HexColor(String(colors.bg.hex.prefix(7))), ink: colors.ink)))
                     .padding(NoteBackground.insets(cardStyle))
-                    .onChange(of: bodyFocused) { _, focused in if !focused { editingText = false } }
                 }
 
                 group {
@@ -935,12 +933,6 @@ private struct NoteInspector: View {
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    /// Same gesture as on a sticky: clicking the body opens the editor with the cursor in it.
-    private func beginEdit() {
-        editingText = true
-        DispatchQueue.main.async { bodyFocused = true }
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

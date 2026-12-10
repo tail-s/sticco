@@ -45,6 +45,14 @@ struct SticcoCommands: Commands {
         CommandGroup(replacing: .importExport) {
             Button(s.exportMarkdown) { AppActions.exportMarkdown() }
         }
+        CommandGroup(before: .toolbar) {
+            Button(s.textBigger) { settings.textScale = AppSettings.textScale(steppedFrom: settings.textScale, by: 1) }
+                .keyboardShortcut("+").disabled(settings.textScale >= AppSettings.textScales.last ?? 1)
+            Button(s.textSmaller) { settings.textScale = AppSettings.textScale(steppedFrom: settings.textScale, by: -1) }
+                .keyboardShortcut("-").disabled(settings.textScale <= AppSettings.textScales.first ?? 1)
+            Button(s.textDefault) { settings.textScale = 1 }.disabled(settings.textScale == 1)
+            Divider()
+        }
         CommandGroup(after: .windowArrangement) {
             Button(s.showAllNotes) { NoteWindowManager.shared.showAll() }
             Button(s.hideAllNotes) { NoteWindowManager.shared.hideAll() }
@@ -81,7 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AlarmScheduler.shared.start()
             GlobalHotKey.registerNewNote()
             UpdateChecker.shared.start()
-            if !NoteStore.shared.notes.contains(where: \.isOpen) { AppActions.openDashboard() }
+            // Launched from an alarm notification: its handler decides what to show (a button on it shows nothing).
+            let fromNotification = notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] != nil
+            if !fromNotification, !NoteStore.shared.notes.contains(where: \.isOpen) { AppActions.openDashboard() }
             if let problem = NoteStore.shared.loadProblem { AppActions.explain(problem) }
             // Said once per failure: the store keeps retrying on its own.
             NoteStore.shared.$saveFailed.removeDuplicates().filter { $0 }.receive(on: RunLoop.main)

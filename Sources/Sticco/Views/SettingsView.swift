@@ -91,6 +91,10 @@ struct SettingsPaneView: View {
                         .toggleStyle(.switch).labelsHidden()
                 }
                 Divider().padding(.leading, 14)
+                SettingsRow(s.allSpaces) {
+                    Toggle(s.allSpaces, isOn: $settings.showOnAllSpaces).toggleStyle(.switch).labelsHidden()
+                }
+                Divider().padding(.leading, 14)
                 SettingsRow(s.newNoteShortcut) {
                     Text("⌥⌘N").font(.system(size: 12, weight: .medium, design: .rounded))
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -183,6 +187,13 @@ struct SettingsPaneView: View {
                     ForEach(FontTheme.all) { ft in fontTile(id: ft.id, name: s.fontThemeNames[ft.id] ?? ft.id, sampleTheme: ft.id, lang: lang) }
                 }
                 .padding(12)
+                Divider().padding(.leading, 14)
+                SettingsRow(s.textSize) {
+                    Picker(s.textSize, selection: $settings.textScale) {
+                        ForEach(AppSettings.textScales, id: \.self) { Text("\(Int(($0 * 100).rounded()))%").tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
             }
             HStack {
                 Text(s.fontsHint).font(.system(size: 11)).foregroundStyle(chrome.secondary.color)

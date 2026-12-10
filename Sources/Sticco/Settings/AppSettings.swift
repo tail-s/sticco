@@ -22,6 +22,20 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates"); if checkForUpdates { UpdateChecker.shared.check() } }
     }
 
+    /// Scales the title and body text of every note.
+    @Published var textScale: Double { didSet { defaults.set(textScale, forKey: "textScale") } }
+    /// Stickies follow the user from desktop to desktop instead of staying on the one they were opened on.
+    @Published var showOnAllSpaces: Bool { didSet { defaults.set(showOnAllSpaces, forKey: "showOnAllSpaces") } }
+
+    /// The sizes the Bigger / Smaller commands step through.
+    nonisolated static let textScales: [Double] = [0.85, 1, 1.15, 1.3, 1.5]
+
+    /// The step `direction` places away from the one nearest to `scale`, staying within the list.
+    nonisolated static func textScale(steppedFrom scale: Double, by direction: Int) -> Double {
+        let nearest = textScales.indices.min { abs(textScales[$0] - scale) < abs(textScales[$1] - scale) } ?? 1
+        return textScales[min(max(nearest + direction, 0), textScales.count - 1)]
+    }
+
     var strings: Strings { language.strings }
 
     private init() {
@@ -31,6 +45,8 @@ final class AppSettings: ObservableObject {
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto
         alarmSound = defaults.object(forKey: "alarmSound") as? Bool ?? true
         checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
+        textScale = Self.textScale(steppedFrom: defaults.object(forKey: "textScale") as? Double ?? 1, by: 0)
+        showOnAllSpaces = defaults.bool(forKey: "showOnAllSpaces")
     }
 
     func applyAppearance() {
