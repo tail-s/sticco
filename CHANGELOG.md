@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+> 0.1.2 was never released as a download, so this version also brings its changes: your notes file is protected if it
+> can't be read, Sticco tells you when a new version is out, new notes start in the subtitle, and a Dock click brings
+> your notes to the front.
+
 ### Added
 - Use the dashboard from the keyboard: ↑ ↓ move through the list, Return opens the note as a sticky, Delete deletes it,
   and Esc clears the search. ⌘F (File → Search Notes) opens the dashboard's search from any Sticco window.
@@ -105,7 +111,8 @@ First release.
 - Glass, Paper, Ink and Pop themes, custom themes via `theme.json`, and six font styles.
 - English, 한국어 and 日本語.
 
-[Unreleased]: https://github.com/tail-s/sticco/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/tail-s/sticco/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tail-s/sticco/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/tail-s/sticco/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/tail-s/sticco/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tail-s/sticco/releases/tag/v0.1.0

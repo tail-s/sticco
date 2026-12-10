@@ -30,8 +30,9 @@
 
 ## What's new
 
-**0.1.2** — your notes file is protected if it can't be read, Sticco tells you when a new version is out,
-new notes start in the subtitle, and the Dock brings your notes to the front. See the [full changelog](CHANGELOG.md).
+**0.2.0** — deleted notes wait 30 days in Recently Deleted, your notes are backed up every day and export to Markdown,
+lists continue when you press Return, text size is adjustable, stickies can follow you to every desktop, and alarms
+offer Remind Me in 10 Minutes and Mark as Done. See the [full changelog](CHANGELOG.md).
 
 ## Install
 
