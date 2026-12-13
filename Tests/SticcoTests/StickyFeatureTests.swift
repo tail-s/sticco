@@ -75,7 +75,7 @@ final class LinkTextTests: XCTestCase {
         XCTAssertEqual(links("see https://intranet/wiki"), ["https://intranet/wiki"])
     }
 
-    func testHangulRightAfterAnAddressIsNotPartOfIt() {
+    func testKoreanJapaneseOrChineseRightAfterAnAddressIsNotPartOfIt() {
         XCTAssertEqual(links("https://naver.com에서 다운로드"), ["https://naver.com"])
         XCTAssertEqual(urls("https://naver.com에서 다운로드"), ["https://naver.com"])
         XCTAssertEqual(links("https://naver.com,에서"), ["https://naver.com"])
@@ -83,6 +83,9 @@ final class LinkTextTests: XCTestCase {
         XCTAssertEqual(urls("http://example.com을 열어"), ["http://example.com"])
         XCTAssertEqual(links("https://example.com/회의 확인"), ["https://example.com/회의"], "Hangul in the path stays")
         XCTAssertEqual(links("https://example.comで確認"), ["https://example.com"])
+        XCTAssertEqual(urls("https://example.comで確認"), ["https://example.com"])
+        XCTAssertEqual(links("https://example.com中文"), ["https://example.com"])
+        XCTAssertEqual(links("https://example.com。次"), ["https://example.com"])
     }
 
     func testLeavesPlainWordsAlone() {

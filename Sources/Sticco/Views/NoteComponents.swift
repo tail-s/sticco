@@ -316,25 +316,26 @@ enum LinkText {
                 // A bare name like "notes.md" also reads as a domain to the detector: only addresses written as links count.
                 let written = text[range].lowercased()
                 guard ["http://", "https://", "www."].contains(where: written.hasPrefix) else { return nil }
-                return endingBeforeHangul(range, url, in: text, detector: detector)
+                return endingBeforeCJK(range, url, in: text, detector: detector)
             default:
                 return nil
             }
         }
     }
 
-    /// The detector takes Hangul written right after an address ("https://naver.com에서") into its host, so the link
-    /// would open a domain that doesn't exist. Such a link ends where the Hangul starts; a host that begins in Hangul
-    /// ("https://한글.kr") is kept as it is.
-    private static func endingBeforeHangul(_ range: Range<String.Index>, _ url: URL, in text: String,
+    /// The detector can take Korean, Japanese or Chinese text written right after an address ("https://naver.com에서",
+    /// "https://example.comで") into its host, so the link would open a domain that doesn't exist. How far it goes
+    /// differs between macOS versions. Such a link ends where that text starts; a host that begins in one of those
+    /// scripts ("https://한글.kr") is kept as it is.
+    private static func endingBeforeCJK(_ range: Range<String.Index>, _ url: URL, in text: String,
                                            detector: NSDataDetector) -> (range: Range<String.Index>, url: URL)? {
         let written = text[range]
         let scheme = ["https://", "http://"].first { written.lowercased().hasPrefix($0) }?.count ?? 0
         let hostStart = written.index(written.startIndex, offsetBy: scheme)
         let host = written[hostStart...].prefix { !"/?#:".contains($0) }
-        guard let hangul = host.firstIndex(where: { $0.unicodeScalars.first.map(isHangul) ?? false }),
-              host[..<hangul].contains(".") else { return (range, url) }
-        var end = hangul
+        guard let cjk = host.firstIndex(where: { $0.unicodeScalars.first.map(isCJK) ?? false }),
+              host[..<cjk].contains(".") else { return (range, url) }
+        var end = cjk
         while end > hostStart, ".,".contains(text[text.index(before: end)]) { end = text.index(before: end) }
         // The URL comes from the detector again, so a "www." address keeps the scheme the system gives it.
         let trimmed = String(text[range.lowerBound..<end])
@@ -343,9 +344,14 @@ enum LinkText {
         return (range.lowerBound..<end, fixed)
     }
 
-    private static func isHangul(_ scalar: Unicode.Scalar) -> Bool {
+    /// Hangul, kana, CJK ideographs and the full-width punctuation written with them.
+    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
-        case 0xAC00...0xD7A3, 0x1100...0x11FF, 0x3130...0x318F: true
+        case 0xAC00...0xD7A3, 0x1100...0x11FF, 0x3130...0x318F,   // Hangul
+             0x3000...0x30FF, 0x31F0...0x31FF,                     // CJK punctuation, hiragana, katakana
+             0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF,     // ideographs
+             0xFF00...0xFFEF:                                      // full-width and half-width forms
+            true
         default: false
         }
     }
