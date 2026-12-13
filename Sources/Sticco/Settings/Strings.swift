@@ -44,6 +44,18 @@ struct Strings {
     var exportMarkdown, exportPrompt, exportFailed: String
     var textSize, textBigger, textSmaller, textDefault, allSpaces, alarmSnoozeFormat, alarmDone: String // alarmSnoozeFormat: {minutes}
     var checkNow: String
+    var sortBy, sortEdited, sortCreated, sortTitle, selectedFormat, openAsStickies, closeStickies, deleteNotesFormat, movedToTrashFormat: String // {count}
+    var collapse, expand, opacity, noteMenu: String
+    var importStickies, importConfirmFormat, importConfirmBody, importButton, importNone, importChoose, importFailed: String // {count}
+    var shortcutRecording, shortcutDefault, shortcutHint, shortcutTaken, shortcutNeedsModifier: String
+    var importConfirmOne: String
+
+    func selected(_ count: Int) -> String { selectedFormat.replacingOccurrences(of: "{count}", with: "\(count)") }
+    func deleteNotes(_ count: Int) -> String { deleteNotesFormat.replacingOccurrences(of: "{count}", with: "\(count)") }
+    func movedToTrash(_ count: Int) -> String { movedToTrashFormat.replacingOccurrences(of: "{count}", with: "\(count)") }
+    func importConfirm(_ count: Int) -> String {
+        count == 1 ? importConfirmOne : importConfirmFormat.replacingOccurrences(of: "{count}", with: "\(count)")
+    }
 
     func alarmSnooze(_ minutes: Int) -> String { alarmSnoozeFormat.replacingOccurrences(of: "{minutes}", with: "\(minutes)") }
 
@@ -82,7 +94,7 @@ struct Strings {
         addStage: "Add Stage", newStageName: "New stage", removeStage: "Remove", moveUp: "Move Up", moveDown: "Move Down",
         settings: "Settings", general: "General", appearance: "Appearance", notifications: "Notifications", about: "About",
         language: "Language", theme: "Theme", fontTheme: "Font theme", themeDefault: "Theme default",
-        appearanceMode: "Appearance", auto: "Auto", light: "Light", dark: "Dark",
+        appearanceMode: "Light or Dark", auto: "Auto", light: "Light", dark: "Dark",
         openAtLogin: "Open at login", alarmSound: "Alarm sound", soundDefault: "Default", soundNone: "None",
         openThemesFolder: "Open Themes Folder", themesHint: "Add your own: put a folder containing theme.json in the themes folder. It appears here when you return to Sticco.",
         openFontsFolder: "Open Fonts Folder", fontsHint: "Font themes use their own fonts when installed, otherwise macOS fonts. Fonts you add load after restarting Sticco.",
@@ -116,7 +128,19 @@ struct Strings {
         exportMarkdown: "Export as Markdown…", exportPrompt: "Export", exportFailed: "The notes couldn’t be exported.",
         textSize: "Text size", textBigger: "Bigger Text", textSmaller: "Smaller Text", textDefault: "Default Text Size",
         allSpaces: "Show stickies on all desktops", alarmSnoozeFormat: "Remind Me in {minutes} Minutes", alarmDone: "Mark as Done",
-        checkNow: "Check for Updates"
+        checkNow: "Check for Updates",
+        sortBy: "Sort By", sortEdited: "Date Edited", sortCreated: "Date Created", sortTitle: "Title",
+        selectedFormat: "{count} notes selected", openAsStickies: "Open as Stickies", closeStickies: "Close Stickies",
+        deleteNotesFormat: "Delete {count} Notes", movedToTrashFormat: "{count} notes moved to Recently Deleted",
+        collapse: "Collapse", expand: "Expand", opacity: "Opacity", noteMenu: "Note",
+        importStickies: "Import from Stickies…", importConfirmFormat: "Import {count} notes from Stickies?",
+        importConfirmBody: "They’re added to Sticco as new notes. Stickies keeps its own copies.", importButton: "Import",
+        importNone: "No Stickies notes were found.", importChoose: "Choose the folder that holds your Stickies notes.",
+        importFailed: "The notes couldn’t be imported.",
+        shortcutRecording: "Type a shortcut…", shortcutDefault: "Use Default",
+        shortcutHint: "Works from any app. Click the shortcut and type a new one; Delete turns it off.",
+        shortcutTaken: "Another app is already using this shortcut.", shortcutNeedsModifier: "Include ⌥ or ⌃, or use ⌘ together with ⇧.",
+        importConfirmOne: "Import 1 note from Stickies?"
     )
 
     static let ko = Strings(
@@ -167,7 +191,19 @@ struct Strings {
         exportMarkdown: "Markdown으로 내보내기…", exportPrompt: "내보내기", exportFailed: "메모를 내보내지 못했어요.",
         textSize: "글자 크기", textBigger: "글자 크게", textSmaller: "글자 작게", textDefault: "기본 글자 크기",
         allSpaces: "모든 데스크톱에 스티커 표시", alarmSnoozeFormat: "{minutes}분 뒤 다시 알림", alarmDone: "완료로 표시",
-        checkNow: "업데이트 확인"
+        checkNow: "업데이트 확인",
+        sortBy: "정렬 기준", sortEdited: "수정한 날짜", sortCreated: "만든 날짜", sortTitle: "제목",
+        selectedFormat: "메모 {count}개 선택됨", openAsStickies: "스티커로 띄우기", closeStickies: "스티커 닫기",
+        deleteNotesFormat: "메모 {count}개 삭제", movedToTrashFormat: "메모 {count}개를 최근 삭제한 메모로 옮겼어요",
+        collapse: "접기", expand: "펼치기", opacity: "불투명도", noteMenu: "메모",
+        importStickies: "스티커 앱에서 가져오기…", importConfirmFormat: "스티커 앱의 메모 {count}개를 가져올까요?",
+        importConfirmBody: "Sticco에 새 메모로 추가돼요. 스티커 앱의 메모는 그대로 남아요.", importButton: "가져오기",
+        importNone: "가져올 스티커 앱 메모를 찾지 못했어요.", importChoose: "스티커 앱의 메모가 들어 있는 폴더를 고르세요.",
+        importFailed: "메모를 가져오지 못했어요.",
+        shortcutRecording: "단축키를 누르세요…", shortcutDefault: "기본값으로",
+        shortcutHint: "어느 앱에서든 동작해요. 단축키를 누른 다음 새 키 조합을 입력하세요. Delete를 누르면 꺼져요.",
+        shortcutTaken: "다른 앱이 이미 쓰고 있는 단축키예요.", shortcutNeedsModifier: "⌥나 ⌃를 함께 누르거나, ⌘와 ⇧를 같이 누르세요.",
+        importConfirmOne: "스티커 앱의 메모 1개를 가져올까요?"
     )
 
     static let ja = Strings(
@@ -218,6 +254,18 @@ struct Strings {
         exportMarkdown: "Markdownとして書き出す…", exportPrompt: "書き出す", exportFailed: "メモを書き出せませんでした。",
         textSize: "文字サイズ", textBigger: "文字を大きく", textSmaller: "文字を小さく", textDefault: "標準の文字サイズ",
         allSpaces: "すべてのデスクトップに付箋を表示", alarmSnoozeFormat: "{minutes}分後に再通知", alarmDone: "完了にする",
-        checkNow: "アップデートを確認"
+        checkNow: "アップデートを確認",
+        sortBy: "並べ替え", sortEdited: "編集日", sortCreated: "作成日", sortTitle: "タイトル",
+        selectedFormat: "{count}件のメモを選択中", openAsStickies: "付箋として開く", closeStickies: "付箋を閉じる",
+        deleteNotesFormat: "{count}件のメモを削除", movedToTrashFormat: "{count}件のメモを最近削除した項目に移動しました",
+        collapse: "折りたたむ", expand: "展開する", opacity: "不透明度", noteMenu: "メモ",
+        importStickies: "スティッキーズから読み込む…", importConfirmFormat: "スティッキーズのメモ{count}件を読み込みますか？",
+        importConfirmBody: "Sticcoに新しいメモとして追加されます。スティッキーズのメモはそのまま残ります。", importButton: "読み込む",
+        importNone: "スティッキーズのメモが見つかりませんでした。", importChoose: "スティッキーズのメモが入っているフォルダを選んでください。",
+        importFailed: "メモを読み込めませんでした。",
+        shortcutRecording: "ショートカットを入力…", shortcutDefault: "デフォルトに戻す",
+        shortcutHint: "どのアプリからでも使えます。ショートカットをクリックして新しいキーを入力してください。Deleteでオフになります。",
+        shortcutTaken: "このショートカットは別のアプリが使用中です。", shortcutNeedsModifier: "⌥か⌃を含めるか、⌘と⇧を一緒に押してください。",
+        importConfirmOne: "スティッキーズのメモ1件を読み込みますか？"
     )
 }

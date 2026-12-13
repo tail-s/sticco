@@ -24,12 +24,17 @@ struct SticcoApp: App {
             }
             Button(s.quit) { NSApp.terminate(nil) }
         }
-        .commands { SticcoCommands(settings: settings) }
+        .commands {
+            SticcoCommands(settings: settings)
+            NoteCommands(settings: settings)
+        }
     }
 }
 
 struct SticcoCommands: Commands {
     @ObservedObject var settings: AppSettings
+    /// The same stored value as the dashboard's sort menu.
+    @AppStorage("dashboardSort") private var dashboardSort: DashboardSort = .edited
 
     var body: some Commands {
         let s = settings.strings
@@ -46,6 +51,7 @@ struct SticcoCommands: Commands {
             Button(s.search) { AppActions.searchNotes() }.keyboardShortcut("f")
         }
         CommandGroup(replacing: .importExport) {
+            Button(s.importStickies) { AppActions.importStickies() }
             Button(s.exportMarkdown) { AppActions.exportMarkdown() }
         }
         CommandGroup(before: .toolbar) {
@@ -54,6 +60,11 @@ struct SticcoCommands: Commands {
             Button(s.textSmaller) { settings.textScale = AppSettings.textScale(steppedFrom: settings.textScale, by: -1) }
                 .keyboardShortcut("-").disabled(settings.textScale <= AppSettings.textScales.first ?? 1)
             Button(s.textDefault) { settings.textScale = 1 }.disabled(settings.textScale == 1)
+            Divider()
+            // A picker in a menu is a submenu with a checkmark on the current choice.
+            Picker(s.sortBy, selection: $dashboardSort) {
+                ForEach(DashboardSort.allCases, id: \.self) { Text($0.label(s)).tag($0) }
+            }
             Divider()
         }
         CommandGroup(after: .windowArrangement) {
@@ -90,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppSettings.shared.applyAppearance()
             NoteWindowManager.shared.start()
             AlarmScheduler.shared.start()
-            GlobalHotKey.registerNewNote()
+            GlobalHotKey.apply(AppSettings.shared.newNoteHotKey)
             Updater.shared.start()
             UpdateChecker.shared.start()
             // Launched from an alarm notification: its handler decides what to show (a button on it shows nothing).
@@ -172,16 +183,20 @@ enum AppActions {
     }
 
     /// Deleting moves a note to Recently Deleted, so it doesn't ask. A note with nothing in it is simply dropped.
-    static func deleteNote(_ id: UUID) {
+    static func deleteNote(_ id: UUID) { deleteNotes([id]) }
+
+    /// Several notes from the dashboard's selection: no question either, and one Undo brings them all back.
+    static func deleteNotes(_ ids: [UUID]) {
         let store = NoteStore.shared
-        guard let note = store.note(id) else { return }
-        store.moveToTrash(id)
-        if (note.title + note.body).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            store.deletePermanently(id)
-        } else {
-            DashboardRouter.shared.lastDeletedWasOpen = note.isOpen
-            DashboardRouter.shared.lastDeleted = id
-        }
+        let notes = ids.compactMap { store.note($0) }
+        guard !notes.isEmpty else { return }
+        store.moveToTrash(notes.map(\.id))
+        let blank = notes.filter { ($0.title + $0.body).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        for note in blank { store.deletePermanently(note.id) }
+        let kept = notes.filter { note in !blank.contains { $0.id == note.id } }
+        guard !kept.isEmpty else { return }
+        DashboardRouter.shared.lastDeletedOpen = Set(kept.filter(\.isOpen).map(\.id))
+        DashboardRouter.shared.lastDeleted = kept.map(\.id)
     }
 
     static func deleteForever(_ id: UUID) {
@@ -271,6 +286,47 @@ enum AppActions {
         } catch {
             warn(s.exportFailed, error.localizedDescription)
         }
+    }
+
+    /// Copies the notes of Apple's Stickies into Sticco as new notes, after asking. Reads Stickies' own folder when it
+    /// can; otherwise the user points at it (or at single notes), which also grants access to another app's container.
+    static func importStickies() {
+        let s = AppSettings.shared.strings
+        let store = NoteStore.shared
+        let folder = StickiesImport.folder
+        var packages: [URL]
+        if let found = try? StickiesImport.packages(in: [folder]) {
+            packages = found
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = true
+            panel.allowedContentTypes = [.rtfd, .folder]
+            panel.allowsMultipleSelection = true
+            let containers = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Containers", isDirectory: true)
+            panel.directoryURL = FileManager.default.fileExists(atPath: folder.path) ? folder : containers
+            panel.message = s.importChoose
+            panel.prompt = s.importButton
+            NSApp.activate(ignoringOtherApps: true)
+            guard panel.runModal() == .OK else { return }
+            packages = (try? StickiesImport.packages(in: panel.urls)) ?? []
+        }
+        guard !packages.isEmpty else { return warn(s.importNone) }
+        // Read first, so the question counts the notes that will really arrive.
+        let result = StickiesImport.read(packages, stageID: store.stages.first?.id ?? "todo")
+        guard !result.notes.isEmpty else { return warn(result.failed > 0 ? s.importFailed : s.importNone) }
+
+        let alert = NSAlert()
+        alert.messageText = s.importConfirm(result.notes.count)
+        alert.informativeText = s.importConfirmBody
+        alert.addButton(withTitle: s.importButton)
+        alert.addButton(withTitle: s.cancel).keyEquivalent = "\u{1b}"
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        store.importNotes(result.notes)
+        DashboardRouter.shared.settingsPane = nil
+        DashboardRouter.shared.filterRequest = .all
+        openDashboard()
     }
 
     /// Opens the dashboard's note list with the cursor in the search field.

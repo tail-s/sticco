@@ -67,24 +67,6 @@ struct SettingsPaneView: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
-            SettingsGroup(title: s.appearanceMode) {
-                HStack(spacing: 18) {
-                    ForEach(AppearanceMode.allCases) { mode in
-                        let on = settings.appearance == mode
-                        Button { settings.appearance = mode } label: {
-                            VStack(spacing: 6) {
-                                AppearanceThumb(mode: mode)
-                                    .overlay(RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(on ? chrome.accent.color : chrome.separator.color, lineWidth: on ? 2.5 : 1))
-                                Text(mode == .auto ? s.auto : mode == .light ? s.light : s.dark).font(.system(size: 12))
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                .padding(14)
-            }
             SettingsGroup {
                 SettingsRow(s.openAtLogin) {
                     Toggle(s.openAtLogin, isOn: Binding(get: { settings.openAtLogin }, set: { settings.openAtLogin = $0 }))
@@ -95,11 +77,7 @@ struct SettingsPaneView: View {
                     Toggle(s.allSpaces, isOn: $settings.showOnAllSpaces).toggleStyle(.switch).labelsHidden()
                 }
                 Divider().padding(.leading, 14)
-                SettingsRow(s.newNoteShortcut) {
-                    Text("⌥⌘N").font(.system(size: 12, weight: .medium, design: .rounded))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.15)))
-                }
+                ShortcutRow()
                 Divider().padding(.leading, 14)
                 SettingsRow(s.alarmSound) {
                     Picker(s.alarmSound, selection: $settings.alarmSound) {
@@ -157,6 +135,24 @@ struct SettingsPaneView: View {
         let lang = settings.language
         let currentTheme = themes.theme(settings.themeID)
         return VStack(alignment: .leading, spacing: 22) {
+            SettingsGroup(title: s.appearanceMode) {
+                HStack(spacing: 18) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        let on = settings.appearance == mode
+                        Button { settings.appearance = mode } label: {
+                            VStack(spacing: 6) {
+                                AppearanceThumb(mode: mode)
+                                    .overlay(RoundedRectangle(cornerRadius: 8)
+                                        .strokeBorder(on ? chrome.accent.color : chrome.separator.color, lineWidth: on ? 2.5 : 1))
+                                Text(mode == .auto ? s.auto : mode == .light ? s.light : s.dark).font(.system(size: 12))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(14)
+            }
             HStack(alignment: .top, spacing: 20) {
                 SettingsGroup(title: s.theme) {
                     TileGrid(minimum: 150, maximum: 200) {
@@ -321,6 +317,132 @@ struct SettingsRow<Control: View>: View {
             control
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+    }
+}
+
+/// The new-note shortcut: a button that shows it and, when clicked, records the next key press as the new one.
+private struct ShortcutRow: View {
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.chrome) private var chrome
+    @StateObject private var recorder = ShortcutRecorder()
+
+    var body: some View {
+        let s = settings.strings
+        let shown = settings.newNoteHotKey?.display ?? s.alarmOff
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(s.newNoteShortcut)
+                Spacer(minLength: 12)
+                if settings.newNoteHotKey != .default, !recorder.recording {
+                    Button(s.shortcutDefault) { recorder.message = settings.setNewNoteHotKey(.default) ? nil : .taken }
+                        .controlSize(.small)
+                }
+                Button { recorder.recording ? recorder.cancel() : recorder.start() } label: {
+                    Text(recorder.recording ? s.shortcutRecording : shown)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(recorder.recording ? chrome.secondary.color : chrome.text.color)
+                        .frame(minWidth: 56)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.15)))
+                        .overlay(RoundedRectangle(cornerRadius: 5)
+                            .strokeBorder(recorder.recording ? chrome.accent.color : .clear, lineWidth: 1.5))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(GeometryReader { proxy in
+                    Color.clear.onChange(of: proxy.frame(in: .global), initial: true) { _, frame in recorder.buttonFrame = frame }
+                })
+                .help(s.shortcutHint)
+                .accessibilityLabel(s.newNoteShortcut)
+                .accessibilityValue(recorder.recording ? s.shortcutRecording : shown)
+            }
+            Group {
+                switch recorder.message {
+                case .taken?: Label(s.shortcutTaken, systemImage: "exclamationmark.triangle.fill")
+                case .needsModifier?: Label(s.shortcutNeedsModifier, systemImage: "exclamationmark.triangle.fill")
+                case nil: Text(s.shortcutHint)
+                }
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(recorder.message == nil ? chrome.secondary.color : chrome.text.color)
+            .symbolRenderingMode(.multicolor)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        // A shortcut that couldn't be registered at launch is shown as taken.
+        .onAppear { if GlobalHotKey.applied, settings.newNoteHotKey != GlobalHotKey.current { recorder.message = .taken } }
+        .onDisappear { recorder.cancel() }
+    }
+}
+
+/// Captures the next key press for the new-note shortcut with a local event monitor. The global shortcut is suspended
+/// meanwhile, so pressing it records it instead of making a note. Esc, a click elsewhere or leaving the window cancels.
+@MainActor
+private final class ShortcutRecorder: ObservableObject {
+    enum Message { case taken, needsModifier }
+    @Published private(set) var recording = false
+    @Published var message: Message?
+    /// The recorder button's frame in SwiftUI's global space, which is the window's content view, top-left origin.
+    var buttonFrame: CGRect = .zero
+    private weak var window: NSWindow?
+    private var monitors: [Any] = []
+    private var observers: [NSObjectProtocol] = []
+
+    func start() {
+        guard !recording else { return }
+        recording = true
+        message = nil
+        window = NSApp.keyWindow
+        GlobalHotKey.suspend()
+        if let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            self?.record(event)
+            return nil
+        }) { monitors.append(keys) }
+        if let clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { [weak self] event in
+            // A click on the recorder itself is left to its button, which cancels.
+            if let self, !self.isOnButton(event) { self.cancel() }
+            return event
+        }) { monitors.append(clicks) }
+        for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cancel() }
+            })
+        }
+    }
+
+    /// Stops without a change; the previous shortcut is registered again.
+    func cancel() {
+        guard recording else { return }
+        stop()
+        GlobalHotKey.resume()
+    }
+
+    private func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        observers.forEach(NotificationCenter.default.removeObserver)
+        monitors = []
+        observers = []
+        recording = false
+        // A warning about a key typed while recording ends with it; the hint comes back.
+        message = nil
+    }
+
+    private func record(_ event: NSEvent) {
+        switch HotKey.recorded(keyCode: UInt32(event.keyCode), modifiers: HotKey.carbonModifiers(event.modifierFlags)) {
+        case .cancel: cancel()
+        case .needsModifier: message = .needsModifier
+        case .turnOff:
+            stop()
+            AppSettings.shared.setNewNoteHotKey(nil)
+        case .hotKey(let hotKey):
+            stop()
+            message = AppSettings.shared.setNewNoteHotKey(hotKey) ? nil : .taken
+        }
+    }
+
+    private func isOnButton(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, let content = window.contentView else { return false }
+        return buttonFrame.contains(content.convert(event.locationInWindow, from: nil))
     }
 }
 

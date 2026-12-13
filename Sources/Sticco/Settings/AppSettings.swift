@@ -6,6 +6,17 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+extension AppLanguage {
+    /// The first of the user's system languages that Sticco speaks, in their order of preference; English otherwise.
+    static func preferred(from languages: [String]) -> AppLanguage {
+        for identifier in languages {
+            let code = Locale(identifier: identifier).language.languageCode?.identifier ?? identifier
+            if let language = AppLanguage(rawValue: code.lowercased()) { return language }
+        }
+        return .en
+    }
+}
+
 /// User preferences, persisted in UserDefaults.
 @MainActor
 final class AppSettings: ObservableObject {
@@ -26,6 +37,10 @@ final class AppSettings: ObservableObject {
     @Published var textScale: Double { didSet { defaults.set(textScale, forKey: "textScale") } }
     /// Stickies follow the user from desktop to desktop instead of staying on the one they were opened on.
     @Published var showOnAllSpaces: Bool { didSet { defaults.set(showOnAllSpaces, forKey: "showOnAllSpaces") } }
+    /// The system-wide shortcut for a new sticky; nil = off. Change it with `setNewNoteHotKey`, which registers it first.
+    @Published private(set) var newNoteHotKey: HotKey? {
+        didSet { defaults.set(HotKey.settingValue(newNoteHotKey), forKey: "newNoteHotKey") }
+    }
 
     /// The sizes the Bigger / Smaller commands step through.
     nonisolated static let textScales: [Double] = [0.85, 1, 1.15, 1.3, 1.5]
@@ -38,8 +53,31 @@ final class AppSettings: ObservableObject {
 
     var strings: Strings { language.strings }
 
+    /// Preferences any earlier Sticco may have written. One of them, or a notes file, means Sticco has run before.
+    nonisolated static let earlierKeys = ["themeID", "fontThemeID", "appearance", "alarmSound", "checkForUpdates", "textScale",
+                                          "showOnAllSpaces", "dashboardBoard", "notesHiddenByHideAll",
+                                          "NSWindow Frame SticcoDashboard", "SUHasLaunchedBefore"]
+
+    /// `stored` is what UserDefaults holds for Sticco.
+    nonisolated static func isFirstLaunch(stored: [String: Any], notesFileExists: Bool) -> Bool {
+        !notesFileExists && !earlierKeys.contains { stored[$0] != nil }
+    }
+
+    /// The language a first launch picks: a stored choice wins; otherwise a first launch follows the system and someone
+    /// updating from a version without this keeps English, as before.
+    private static func startingLanguage(_ defaults: UserDefaults) -> AppLanguage {
+        if let stored = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") { return stored }
+        let notesFile = NoteStore.supportDirectory.appendingPathComponent("notes.json")
+        let first = isFirstLaunch(stored: defaults.dictionaryRepresentation(),
+                                  notesFileExists: FileManager.default.fileExists(atPath: notesFile.path))
+        let language = first ? AppLanguage.preferred(from: Locale.preferredLanguages) : .en
+        // Kept either way, so a later change of the system language doesn't switch the app.
+        defaults.set(language.rawValue, forKey: "language")
+        return language
+    }
+
     private init() {
-        language = AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .en
+        language = Self.startingLanguage(defaults)
         themeID = defaults.string(forKey: "themeID") ?? "default"
         fontThemeID = defaults.string(forKey: "fontThemeID")
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .auto
@@ -47,6 +85,18 @@ final class AppSettings: ObservableObject {
         checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? true
         textScale = Self.textScale(steppedFrom: defaults.object(forKey: "textScale") as? Double ?? 1, by: 0)
         showOnAllSpaces = defaults.bool(forKey: "showOnAllSpaces")
+        // Through the wrapper: an optional starts out nil, so a plain assignment here would run didSet and store the
+        // default, and "nothing stored = the default" would be lost.
+        _newNoteHotKey = Published(initialValue: HotKey.fromSetting(defaults.object(forKey: "newNoteHotKey")))
+    }
+
+    /// Registers `hotKey` system-wide and keeps it only if that worked. False when another app holds the combination;
+    /// the previous shortcut then stays.
+    @discardableResult
+    func setNewNoteHotKey(_ hotKey: HotKey?) -> Bool {
+        guard GlobalHotKey.apply(hotKey) else { return false }
+        newNoteHotKey = hotKey
+        return true
     }
 
     func applyAppearance() {

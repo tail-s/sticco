@@ -18,10 +18,24 @@ struct NoteView: View {
             let ctx = ThemeContext(settings: settings, themes: themes, scheme: scheme)
             content(note, ctx)
                 .padding(NoteBackground.insets(ctx.style))
+                // Collapsed, the note is as tall as its title bar and subtitle, and its window follows that height.
+                .fixedSize(horizontal: false, vertical: note.isCollapsed)
+                .background {
+                    if note.isCollapsed {
+                        GeometryReader { geo in
+                            Color.clear
+                                .onAppear { NoteWindowManager.shared.collapsedContentHeight(noteID, geo.size.height) }
+                                .onChange(of: geo.size.height) { _, height in NoteWindowManager.shared.collapsedContentHeight(noteID, height) }
+                        }
+                    }
+                }
+                // Drawn from the top while the window catches up with a change of height.
+                .frame(maxHeight: .infinity, alignment: .top)
                 .environment(\.locale, ctx.language.locale)
                 .onAppear {
                     if NoteWindowManager.shared.takeFocusRequest(noteID) { DispatchQueue.main.async { titleFocused = true } }
                 }
+                .onChange(of: note.isCollapsed) { _, collapsed in if collapsed { editing = false } }
         }
     }
 
@@ -31,7 +45,6 @@ struct NoteView: View {
         let ink = colors.ink.color
         let stage = store.stage(note.stageID)
         let stageIndex = store.stages.firstIndex(of: stage) ?? 0
-        let progress = note.checklist
         // System-drawn controls (switch, placeholder, caret) follow the note's ink, not the Mac's appearance:
         // Pop keeps bright notes in dark mode and has a dark one in light mode.
         let surface: ColorScheme = colors.ink.isDark ? .light : .dark
@@ -41,9 +54,32 @@ struct NoteView: View {
         return VStack(alignment: .leading, spacing: 0) {
             titlebar(note, ctx, colors)
 
-            TitleRow { titleField(ctx).environment(\.colorScheme, surface); stageButton(ctx, stage, stageIndex, ink) }
+            TitleRow { titleField(note, ctx).environment(\.colorScheme, surface); stageButton(ctx, stage, stageIndex, ink) }
                 .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 8)
 
+            if !note.isCollapsed {
+                expandedContent(note, ctx, ink: ink, surface: surface, indicators: indicators)
+            }
+        }
+        .foregroundStyle(ink)
+        .tint(ctx.palette.chrome.accent.color)
+        .background(ZStack {
+            NoteBackground(style: st, colors: colors)
+            WindowDragArea(onMouseDown: { editing = false })
+        })
+        // Leaving the note (another window or app) ends editing.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { n in
+            if (n.object as? NoteWindow)?.noteID == noteID { editing = false }
+        }
+    }
+
+    /// Progress bar, body and footer: everything a collapsed note hides.
+    @ViewBuilder
+    private func expandedContent(_ note: Note, _ ctx: ThemeContext, ink: Color, surface: ColorScheme,
+                                 indicators: ScrollIndicatorVisibility) -> some View {
+        let st = ctx.style
+        let progress = note.checklist
+        Group {
             if st.progressBar && progress.total > 0 {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -75,7 +111,7 @@ struct NoteView: View {
                             .padding(.horizontal, 14)
                             .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .topLeading)
                             .contentShape(Rectangle())
-                            .onTapGesture { editing = true }
+                            .onTapGesture { LinkClick.unlessLinkOpened { editing = true } }
                         }
                         .scrollIndicators(indicators)
                     }
@@ -85,26 +121,19 @@ struct NoteView: View {
 
             footer(note, ctx, ink, surface)
         }
-        .foregroundStyle(ink)
-        .tint(ctx.palette.chrome.accent.color)
-        .background(ZStack {
-            NoteBackground(style: st, colors: colors)
-            WindowDragArea { editing = false }
-        })
-        // Leaving the note (another window or app) ends editing.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { n in
-            if (n.object as? NoteWindow)?.noteID == noteID { editing = false }
-        }
     }
 
     // MARK: Pieces
 
-    private func titleField(_ ctx: ThemeContext) -> some View {
-        TextField(ctx.s.titlePlaceholder, text: binding(\.title))
+    private func titleField(_ note: Note, _ ctx: ThemeContext) -> some View {
+        // Collapsed without a subtitle, the body's first line tells the note apart.
+        let firstLine = note.isCollapsed
+            ? note.lines.lazy.map { $0.text.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } : nil
+        return TextField(firstLine ?? ctx.s.titlePlaceholder, text: binding(\.title))
             .textFieldStyle(.plain)
             .focused($titleFocused)
-            // Return in the subtitle continues in the body. Deferred so an IME commits its text first.
-            .onSubmit { DispatchQueue.main.async { editing = true } }
+            // Return in the subtitle continues in the body (not in a collapsed note). Deferred so an IME commits its text first.
+            .onSubmit { DispatchQueue.main.async { if store.note(noteID)?.isCollapsed != true { editing = true } } }
             .font(ctx.font(ctx.style.titleSize, .bold))
             // TitleRow caps the field at the note's width: at rest a longer subtitle ends in an ellipsis.
             .truncationMode(.tail)
@@ -150,6 +179,10 @@ struct NoteView: View {
                 Picker(ctx.s.stage, selection: binding(\.stageID)) {
                     ForEach(store.stages) { Text(ctx.stageName($0)).tag($0.id) }
                 }
+                Picker(ctx.s.opacity, selection: binding(\.opacity)) {
+                    ForEach(Note.opacities, id: \.self) { Text(NoteOpacity.label($0, locale: ctx.language.locale)).tag($0) }
+                }
+                Button(note.isCollapsed ? ctx.s.expand : ctx.s.collapse) { toggleCollapsed(note) }
                 Divider()
                 Button(ctx.s.dashboard) { AppActions.openDashboard() }
                 Button(ctx.s.delete, role: .destructive) { AppActions.deleteNote(noteID) }
@@ -171,7 +204,16 @@ struct NoteView: View {
         // The compact bar keeps the slightly wider right margin its menu has always had.
         .padding(.trailing, st.titlebar == .compact ? 4 : 0)
         .frame(height: 26)
-        .background(titlebarBackground(st, colors))
+        .background(ZStack {
+            titlebarBackground(st, colors)
+            // The empty part of the bar drags the note like the rest of it; a double-click collapses or expands it.
+            WindowDragArea(onMouseDown: { editing = false }, onDoubleClick: { toggleCollapsed(note) })
+        })
+    }
+
+    private func toggleCollapsed(_ note: Note) {
+        editing = false
+        NoteWindowManager.shared.setCollapsed(noteID, !note.isCollapsed)
     }
 
     @ViewBuilder

@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Sort the dashboard** by date edited, date created or title, from the button next to the search field or
+  View → Sort By. The board follows the same order, and a card stays put while you tick its boxes.
+- **Select several notes** in the dashboard list with ⌘-click, ⇧-click, ⇧↑ ⇧↓ or ⌘A, then open them as stickies,
+  close them, change their stage or color, or delete them together. Undo brings them all back.
+- **Fold a sticky** down to its title: double-click the empty strip at the top, choose ⋯ → Collapse, or press ⌥⌘C.
+- **Opacity**: let your desktop show through a sticky (⋯ → Opacity).
+- A **Note** menu for the sticky in front: Keep on Top (⌥⌘F), Collapse (⌥⌘C), Opacity, Color (⌘1–⌘6), Stage and
+  Delete Note (⌥⌘⌫).
+- Web and email addresses in a note are links.
+- **Import from Stickies** (File menu): your macOS Stickies notes are added to Sticco as new notes. Stickies keeps its
+  own copies.
+- **Choose the new note shortcut** in Settings → General, or turn it off.
+
+### Changed
+- On first launch, Sticco starts in your Mac's language (English, Korean or Japanese). If you already use Sticco,
+  your language doesn't change.
+- When you're using another app, clicking a sticky only brings it forward, so a stray click doesn't tick a box.
+- Light/Dark moved from Settings → General to Settings → Appearance.
+
 ## [0.2.0] - 2026-12-13
 
 > 0.1.2 was never released as a download, so this version also brings its changes: your notes file is protected if it

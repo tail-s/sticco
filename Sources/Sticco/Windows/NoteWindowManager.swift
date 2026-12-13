@@ -4,20 +4,85 @@ import Combine
 
 final class NoteWindow: NSWindow {
     var noteID = UUID()
+    /// Showing only the title bar and subtitle. Meanwhile `Note.frame` keeps the expanded frame.
+    var isCollapsed = false
+    /// The collapsed note's height as NoteView last measured it, without the title bar area above the note.
+    var collapsedContentHeight: CGFloat?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    /// The click that brings Sticco forward from another app only brings this sticky forward: it doesn't tick a box,
+    /// press a button or start editing. It is stopped here rather than in the hosting view: SwiftUI accepts that first
+    /// click for buttons and text fields, and in the body or the subtitle it lands on views of its own that answer for themselves.
+    override func sendEvent(_ event: NSEvent) {
+        guard event.type == .leftMouseDown,
+              FirstClick.bringsAppForward(appActive: NSApp.isActive, activatedAt: FirstClick.lastActivation, click: event.timestamp)
+        else { return super.sendEvent(event) }
+        if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+        makeKeyAndOrderFront(nil)
+        // The same press can still drag the sticky; a plain click ends here.
+        performDrag(with: event)
+    }
+}
+
+/// Tells the click that brings Sticco forward from another app apart from a click inside Sticco.
+@MainActor
+enum FirstClick {
+    /// When Sticco last became the active app, on the clock `NSEvent.timestamp` uses.
+    private(set) static var lastActivation: TimeInterval = -.infinity
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: NSApplication.willBecomeActiveNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { lastActivation = ProcessInfo.processInfo.systemUptime }
+        }
+    }
+
+    /// The click arrived while another app was active, or Sticco became active only after the click happened, so
+    /// because of it. Which of the two a window sees depends on when AppKit activates the app, so both count.
+    nonisolated static func bringsAppForward(appActive: Bool, activatedAt: TimeInterval, click: TimeInterval) -> Bool {
+        !appActive || activatedAt >= click
+    }
+}
+
+/// Frame arithmetic for collapsing. Collapsed or expanded, a sticky keeps its top edge and width.
+enum StickyFrames {
+    /// The sticky's height while expanded, when it has never been saved.
+    static let defaultHeight: CGFloat = 300
+
+    /// `frame` cut to `height`, below the same top edge.
+    static func collapsed(_ frame: CGRect, height: CGFloat) -> CGRect {
+        CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+    }
+
+    /// `frame` grown to `height` below the same top edge, moved up only as far as it takes to keep its bottom on `visible`.
+    /// Without `visible`, it is the expanded frame a collapsed sticky saves.
+    static func expanded(_ frame: CGRect, height: CGFloat, visible: CGRect? = nil) -> CGRect {
+        var result = CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+        if let visible, result.minY < visible.minY { result.origin.y = min(visible.minY, visible.maxY - height) }
+        return result
+    }
+
+    /// Until NoteView has measured it: the 26pt title bar, the subtitle line with its padding, and the theme's shadow inset.
+    static func estimatedCollapsedHeight(titleSize: Double, bottomInset: CGFloat) -> CGFloat {
+        26 + 4 + (titleSize * 1.3).rounded(.up) + 8 + bottomInset
+    }
 }
 
 /// Each note lives in its own borderless-looking window. This keeps them in sync with the store.
 @MainActor
-final class NoteWindowManager: NSObject, NSWindowDelegate {
+final class NoteWindowManager: NSObject, NSWindowDelegate, ObservableObject {
     static let shared = NoteWindowManager()
+    /// The note whose sticky is the key window, for the Note menu. nil while another window (or no window) is key.
+    @Published private(set) var keyNoteID: UUID?
     private var windows: [UUID: NoteWindow] = [:]
     private var bag = Set<AnyCancellable>()
     private let store = NoteStore.shared
     private let settings = AppSettings.shared
 
     func start() {
+        FirstClick.start()
         for note in store.notes where note.isOpen { open(note.id, activate: false) }
         settings.$themeID.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.refreshStyles() } }
@@ -78,6 +143,20 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         store.deleteIfEmpty(id)
     }
 
+    /// Collapses or expands a note, and its sticky right away.
+    func setCollapsed(_ id: UUID, _ collapsed: Bool) {
+        store.update(id) { $0.isCollapsed = collapsed }
+        if let w = windows[id], let note = store.note(id) { applyCollapse(note, to: w) }
+    }
+
+    /// NoteView measured its collapsed height: the window takes it, keeping its top edge.
+    func collapsedContentHeight(_ id: UUID, _ height: CGFloat) {
+        guard let w = windows[id], height > 0 else { return }
+        w.collapsedContentHeight = height
+        // During a live resize only the width changes; the height follows when it ends.
+        if w.isCollapsed, !w.inLiveResize { fitCollapsed(w) }
+    }
+
     func newNote(stageID: String? = nil) {
         let note = store.createNote(stageID: stageID)
         open(note.id, focus: true)
@@ -115,6 +194,36 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
         w.collectionBehavior = settings.showOnAllSpaces ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.fullScreenAuxiliary]
         let style = ThemeStore.shared.theme(settings.themeID).note
         w.hasShadow = style.shadow == .soft
+        w.alphaValue = note.opacity
+        applyCollapse(note, to: w)
+    }
+
+    private func applyCollapse(_ note: Note, to w: NoteWindow) {
+        guard w.isCollapsed != note.isCollapsed else { return }
+        // A collapsed sticky is shorter than any expanded one may be; `windowWillResize` keeps its height.
+        w.minSize.height = note.isCollapsed ? 0 : 150
+        if note.isCollapsed {
+            // The window is still expanded: that is the frame to come back to.
+            let expanded = CodableRect(w.frame)
+            if note.frame != expanded { store.update(note.id) { $0.frame = expanded } }
+            w.isCollapsed = true
+            fitCollapsed(w)
+        } else {
+            w.isCollapsed = false
+            let height = note.frame.map { CGFloat($0.height) } ?? StickyFrames.defaultHeight
+            w.setFrame(StickyFrames.expanded(w.frame, height: height, visible: (w.screen ?? NSScreen.main)?.visibleFrame), display: true)
+        }
+    }
+
+    /// Fits a collapsed window to its content: NoteView's measurement, or an estimate until there is one.
+    private func fitCollapsed(_ w: NoteWindow) {
+        let style = ThemeStore.shared.theme(settings.themeID).note
+        let content = w.collapsedContentHeight
+            ?? StickyFrames.estimatedCollapsedHeight(titleSize: style.titleSize * settings.textScale, bottomInset: NoteBackground.insets(style).bottom)
+        // The hosting view keeps the window's title bar area clear above the note, so the window is that much taller.
+        let height = content + (w.contentView?.safeAreaInsets.top ?? 0)
+        let frame = StickyFrames.collapsed(w.frame, height: height)
+        if frame != w.frame { w.setFrame(frame, display: true) }
     }
 
     /// Never drawn on the sticky, but it names the window in the Window menu, Mission Control and VoiceOver.
@@ -136,6 +245,8 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
             if w.level != level { w.level = level }
             let title = windowTitle(n)
             if w.title != title { w.title = title }
+            if w.alphaValue != CGFloat(n.opacity) { w.alphaValue = n.opacity }
+            applyCollapse(n, to: w)
         }
         for n in notes where n.isOpen && windows[n.id] == nil { open(n.id, activate: false) }
     }
@@ -161,13 +272,24 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
     /// The smallest a sticky can be dragged to: taller with bigger text, so the footer and a line of the body still fit.
     /// Enforced here rather than with `minSize`, which the SwiftUI hosting view resets to zero whenever the note changes.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        // Collapsed, only the width changes: the height is the title bar's and the subtitle's.
+        if (sender as? NoteWindow)?.isCollapsed == true { return NSSize(width: max(frameSize.width, 220), height: sender.frame.height) }
         let minHeight = (150 * max(1, settings.textScale)).rounded()
         return NSSize(width: max(frameSize.width, 220), height: max(frameSize.height, minHeight))
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if let w = notification.object as? NoteWindow { keyNoteID = w.noteID }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if let w = notification.object as? NoteWindow, keyNoteID == w.noteID { keyNoteID = nil }
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NoteWindow else { return }
         let id = w.noteID
+        if keyNoteID == id { keyNoteID = nil }
         if windows[id] != nil {
             windows[id] = nil
             store.update(id) { $0.isOpen = false }
@@ -176,11 +298,67 @@ final class NoteWindowManager: NSObject, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) { saveFrame(notification) }
-    func windowDidEndLiveResize(_ notification: Notification) { saveFrame(notification) }
+    func windowDidEndLiveResize(_ notification: Notification) {
+        // A new width can change a collapsed note's height (a long subtitle drops the stage below it).
+        if let w = notification.object as? NoteWindow, w.isCollapsed { fitCollapsed(w) }
+        saveFrame(notification)
+    }
 
     private func saveFrame(_ notification: Notification) {
         guard let w = notification.object as? NoteWindow else { return }
-        let rect = CodableRect(w.frame)
-        store.update(w.noteID) { $0.frame = rect }
+        let id = w.noteID
+        // Collapsed, the window is shorter than the note: what is kept is the expanded height under the window's top edge.
+        let frame = w.isCollapsed
+            ? StickyFrames.expanded(w.frame, height: store.note(id)?.frame.map { CGFloat($0.height) } ?? StickyFrames.defaultHeight)
+            : w.frame
+        store.update(id) { $0.frame = CodableRect(frame) }
+    }
+}
+
+/// The Note menu: commands for the sticky in front (the key window). They are all disabled while no sticky is key,
+/// for example while the dashboard is in front.
+struct NoteCommands: Commands {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject private var windows = NoteWindowManager.shared
+    @ObservedObject private var store = NoteStore.shared
+
+    var body: some Commands {
+        let s = settings.strings
+        let note = windows.keyNoteID.flatMap { store.note($0) }
+        CommandMenu(s.noteMenu) {
+            Group {
+                Toggle(s.keepOnTop, isOn: binding(note, \.keepOnTop, else: false))
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                Button(note?.isCollapsed == true ? s.expand : s.collapse) {
+                    if let note { NoteWindowManager.shared.setCollapsed(note.id, !note.isCollapsed) }
+                }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                Picker(s.opacity, selection: binding(note, \.opacity, else: 1)) {
+                    ForEach(Note.opacities, id: \.self) { Text(NoteOpacity.label($0, locale: settings.language.locale)).tag($0) }
+                }
+                Menu(s.color) {
+                    // Toggles rather than a picker, so that each color carries its shortcut.
+                    ForEach(Array(NoteColor.allCases.enumerated()), id: \.element) { i, color in
+                        Toggle(s.colorNames[color] ?? color.rawValue, isOn: Binding(
+                            get: { note?.color == color },
+                            set: { on in if on, let note { store.update(note.id) { $0.color = color } } }))
+                        .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
+                    }
+                }
+                Picker(s.stage, selection: binding(note, \.stageID, else: store.stages.first?.id ?? "")) {
+                    ForEach(store.stages) { Text(s.stageName($0)).tag($0.id) }
+                }
+                Divider()
+                // Not ⌘⌫: in the body editor that deletes to the start of the line, and the menu would win.
+                Button(s.delete) { if let note { AppActions.deleteNote(note.id) } }
+                    .keyboardShortcut(.delete, modifiers: [.command, .option])
+            }
+            .disabled(note == nil)
+        }
+    }
+
+    private func binding<T>(_ note: Note?, _ keyPath: WritableKeyPath<Note, T>, else fallback: T) -> Binding<T> {
+        Binding(get: { note?[keyPath: keyPath] ?? fallback },
+                set: { value in if let id = note?.id { store.update(id) { $0[keyPath: keyPath] = value } } })
     }
 }

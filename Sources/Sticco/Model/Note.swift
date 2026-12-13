@@ -79,6 +79,13 @@ struct Note: Codable, Identifiable, Equatable {
     var updatedAt = Date()
     /// Set while the note sits in Recently Deleted.
     var deletedAt: Date?
+    /// The sticky shows only its title bar and subtitle. `frame` keeps the expanded size.
+    var isCollapsed = false
+    /// The sticky window's opacity, from 1 (opaque) down to `Note.opacities.last`.
+    var opacity: Double = 1
+
+    /// The steps offered for a sticky's opacity.
+    static let opacities: [Double] = [1, 0.9, 0.75, 0.6]
 
     var lines: [NoteLine] { NoteLine.parse(body) }
 
@@ -157,6 +164,8 @@ extension Note {
         createdAt = c.value(.createdAt, d.createdAt)
         updatedAt = c.value(.updatedAt, d.updatedAt)
         deletedAt = c.value(.deletedAt, nil)
+        isCollapsed = c.value(.isCollapsed, d.isCollapsed)
+        opacity = min(max(c.value(.opacity, d.opacity), Note.opacities.last ?? 0.6), 1)
     }
 }
 

@@ -94,6 +94,13 @@ final class NoteStore: ObservableObject {
         return note
     }
 
+    /// Adds notes made elsewhere (an import) in one go, so they cost one save. They go to the top, in the order given.
+    func importNotes(_ new: [Note]) {
+        guard !new.isEmpty else { return }
+        notes.insert(contentsOf: new, at: 0)
+        scheduleSave()
+    }
+
     func update(_ id: UUID, _ mutate: (inout Note) -> Void) {
         guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
         var copy = notes[i]
@@ -118,24 +125,41 @@ final class NoteStore: ObservableObject {
     // MARK: Recently Deleted
 
     /// Deleting keeps the note for `trashDays`. Its sticky closes and its alarm stops, because it leaves `notes`.
-    func moveToTrash(_ id: UUID) {
-        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
-        var note = notes.remove(at: i)
-        note.deletedAt = Date()
-        note.isOpen = false
-        trash.insert(note, at: 0)
+    func moveToTrash(_ id: UUID) { moveToTrash([id]) }
+
+    /// Several at once (the dashboard's multi-selection), so their stickies close together.
+    func moveToTrash(_ ids: [UUID]) {
+        let wanted = Set(ids)
+        let now = Date()
+        let moved = notes.filter { wanted.contains($0.id) }.map { note -> Note in
+            var note = note
+            note.deletedAt = now
+            note.isOpen = false
+            return note
+        }
+        guard !moved.isEmpty else { return }
+        notes.removeAll { wanted.contains($0.id) }
+        trash.insert(contentsOf: moved, at: 0)
         scheduleSave()
     }
 
     /// `reopen` puts the sticky back on the desktop, for undoing a delete that closed it.
-    func restore(_ id: UUID, reopen: Bool = false) {
-        guard let i = trash.firstIndex(where: { $0.id == id }) else { return }
-        var note = trash.remove(at: i)
-        note.deletedAt = nil
-        if reopen { note.isOpen = true }
-        // Its stage may have been removed while it was away.
-        if !stages.contains(where: { $0.id == note.stageID }) { note.stageID = stages.first?.id ?? "todo" }
-        notes.insert(note, at: 0)
+    func restore(_ id: UUID, reopen: Bool = false) { restore([id], reopen: reopen ? [id] : []) }
+
+    /// Several at once; the ones in `reopen` go back on the desktop.
+    func restore(_ ids: [UUID], reopen: Set<UUID> = []) {
+        let wanted = Set(ids)
+        let back = trash.filter { wanted.contains($0.id) }.map { note -> Note in
+            var note = note
+            note.deletedAt = nil
+            if reopen.contains(note.id) { note.isOpen = true }
+            // Its stage may have been removed while it was away.
+            if !stages.contains(where: { $0.id == note.stageID }) { note.stageID = stages.first?.id ?? "todo" }
+            return note
+        }
+        guard !back.isEmpty else { return }
+        trash.removeAll { wanted.contains($0.id) }
+        notes.insert(contentsOf: back, at: 0)
         scheduleSave()
     }
 
