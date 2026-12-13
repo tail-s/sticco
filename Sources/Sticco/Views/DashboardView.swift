@@ -444,6 +444,7 @@ private struct DashboardSidebar: View {
                         .font(.system(size: 12, weight: .semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .environment(\.openURL, AppActions.openUpdate)
                 .padding(12)
             }
         }

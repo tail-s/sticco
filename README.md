@@ -26,13 +26,15 @@
 - **Make it yours.** Five looks — Default, Glass, Paper, Ink and Pop — six font styles, light and dark mode.
 - **Speaks your language.** English, 한국어 and 日本語, switchable any time.
 - **Private by design.** No account, no cloud, no tracking. Your notes stay on your Mac. The only thing Sticco
-  asks the internet is whether a newer version is out (once a day, from GitHub; you can turn it off).
+  asks the internet is whether a newer version is out (when it starts and once a day, from GitHub; you can turn it
+  off), and when you choose to update, it downloads the new version from GitHub.
 
 ## What's new
 
 **0.2.0** — deleted notes wait 30 days in Recently Deleted, your notes are backed up every day and export to Markdown,
 lists continue when you press Return, text size is adjustable, stickies can follow you to every desktop, and alarms
-offer Remind Me in 10 Minutes and Mark as Done. See the [full changelog](CHANGELOG.md).
+offer Remind Me in 10 Minutes and Mark as Done. From now on, new versions install from inside Sticco,
+and you can install it with Homebrew. See the [full changelog](CHANGELOG.md).
 
 ## Install
 
@@ -40,7 +42,16 @@ offer Remind Me in 10 Minutes and Mark as Done. See the [full changelog](CHANGEL
 2. Open it and drag **Sticco** into the **Applications** folder.
 3. Open Sticco from Applications or Launchpad.
 
-Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs.
+Or with [Homebrew](https://brew.sh) (the second line lets Homebrew load a cask from outside its own collection):
+
+```bash
+brew tap tail-s/sticco https://github.com/tail-s/sticco
+brew trust --cask tail-s/sticco/sticco
+brew install --cask tail-s/sticco/sticco
+```
+
+Needs macOS 14 Sonoma or later. Works on Apple silicon and Intel Macs. When a new version is out, Sticco tells you,
+and **Sticco → Check for Updates…** installs it.
 
 ## Getting started
 

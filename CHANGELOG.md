@@ -5,13 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-11
+## [0.2.0] - 2026-12-13
 
 > 0.1.2 was never released as a download, so this version also brings its changes: your notes file is protected if it
 > can't be read, Sticco tells you when a new version is out, new notes start in the subtitle, and a Dock click brings
 > your notes to the front.
 
 ### Added
+- **Update from inside Sticco**: when a new version is out, click the notice or choose Sticco → Check for Updates… to see
+  what's new and install it from inside Sticco. Sticco checks the download's signature first. Sticco still only asks
+  GitHub whether there is a new version (when it starts and once a day while it runs), and nothing is downloaded until
+  you choose to update.
+- **Install with Homebrew**: `brew tap tail-s/sticco https://github.com/tail-s/sticco`, then
+  `brew install --cask tail-s/sticco/sticco` (see the README).
 - Use the dashboard from the keyboard: ↑ ↓ move through the list, Return opens the note as a sticky, Delete deletes it,
   and Esc clears the search. ⌘F (File → Search Notes) opens the dashboard's search from any Sticco window.
 - **Recently Deleted**: a deleted note is kept for 30 days and can be restored from the dashboard. Right after deleting,
@@ -29,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - An alarm whose time has passed is shown crossed out, on the sticky and in the dashboard.
 - Where you set an alarm, Sticco tells you when notifications are turned off for it and offers a button to System Settings.
 - Stickies have names in the Window menu, Mission Control and VoiceOver, and icon-only buttons are labelled for VoiceOver.
+- On GitHub: forms for bug reports and ideas, and a [guide for contributors](CONTRIBUTING.md).
 
 ### Changed
 - Click anywhere in a note's body to start typing, not only on a line of text.

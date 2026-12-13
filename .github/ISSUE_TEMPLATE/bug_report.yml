@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in Sticco doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the [open issues](https://github.com/tail-s/sticco/issues) first,
+        and keep anything private out of the text and screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a sticky
+        2. Type "[ ] milk" and press Return
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sticco version
+      description: Shown in Settings → About.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: "macOS 15.3, Apple silicon"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: App language
+      options:
+        - English
+        - 한국어
+        - 日本語
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: >-
+        The theme you use, your input method if it's about typing (for example 2-Set Korean or Japanese Romaji),
+        screenshots.

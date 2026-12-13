@@ -18,5 +18,11 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>ATSApplicationFontsPath</key><string>Fonts</string>
 	<key>NSHumanReadableCopyright</key><string>Open source under the MIT License</string>
+	<!-- Sparkle: the update feed and the key downloads must be signed with. Its own scheduled checks stay off;
+	     Sticco's daily check (UpdateChecker) decides when to tell the user. -->
+	<key>SUFeedURL</key><string>__SPARKLE_FEED__</string>
+	<key>SUPublicEDKey</key><string>__SPARKLE_KEY__</string>
+	<key>SUEnableAutomaticChecks</key><false/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 </dict>
 </plist>

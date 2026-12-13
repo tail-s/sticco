@@ -243,6 +243,7 @@ struct SettingsPaneView: View {
                 Link(destination: release.url) {
                     Text(s.updateAvailable(release.version)).font(.headline).foregroundStyle(chrome.accent.color)
                 }
+                .environment(\.openURL, AppActions.openUpdate)
             }
         }
         .frame(maxWidth: .infinity)

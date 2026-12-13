@@ -22,6 +22,10 @@ jobs:
       NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: the build number (CFBundleVersion, which Sparkle compares) is the number of commits,
+          # and a release commits the updated Homebrew cask to main.
+          fetch-depth: 0
 
       - name: Select newest Xcode
         run: |
@@ -63,6 +67,26 @@ jobs:
           echo "$NOTARY_KEY_P8" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
           NOTARY_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" scripts/notarize.sh "$VERSION"
 
+      - name: Sign the update feed
+        if: github.ref_type == 'tag'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          # The app takes updates signed with Resources/sparkle-public-key.txt; without that key in-app updates are off.
+          PUBLIC_KEY="$(tr -d '[:space:]' < Resources/sparkle-public-key.txt 2>/dev/null || true)"
+          if [[ -z "$PUBLIC_KEY" ]]; then
+            # Copies that ship without the key can never take an in-app update, so Sticco's own releases need it.
+            if [[ "$GITHUB_REPOSITORY" == "tail-s/sticco" ]]; then
+              echo "::error::Resources/sparkle-public-key.txt is missing: this release would ship with in-app updates off."; exit 1
+            fi
+            echo "No update key: no appcast."; exit 0
+          fi
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then echo "::error::The SPARKLE_PRIVATE_KEY secret is missing."; exit 1; fi
+          if [[ "$(printf '%s' "$SPARKLE_PRIVATE_KEY" | swift scripts/sparkle-public-key.swift)" != "$PUBLIC_KEY" ]]; then
+            echo "::error::SPARKLE_PRIVATE_KEY is not the key for Resources/sparkle-public-key.txt."; exit 1
+          fi
+          scripts/make-appcast.sh "$VERSION"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Sticco-dmg
@@ -71,12 +95,27 @@ jobs:
       - name: Publish release
         if: github.ref_type == 'tag'
         run: |
+          ASSETS=(build/*.dmg)
+          [[ -f build/appcast.xml ]] && ASSETS+=(build/appcast.xml)   # served at releases/latest/download/appcast.xml
           # Release notes = this version's section of CHANGELOG.md (falls back to generated notes)
           awk -v v="$VERSION" '/^## \[/ { p = index($0, "[" v "]") > 0; next } /^\[[0-9]/ { p = 0 } p' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           if [[ -s "$RUNNER_TEMP/notes.md" ]]; then
-            gh release create "$GITHUB_REF_NAME" build/*.dmg --title "Sticco $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release create "$GITHUB_REF_NAME" "${ASSETS[@]}" --title "Sticco $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           else
-            gh release create "$GITHUB_REF_NAME" build/*.dmg --title "Sticco $VERSION" --generate-notes
+            gh release create "$GITHUB_REF_NAME" "${ASSETS[@]}" --title "Sticco $VERSION" --generate-notes
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update the Homebrew cask
+        if: github.ref_type == 'tag'
+        run: |
+          DMG="$PWD/build/Sticco-$VERSION.dmg"
+          git fetch origin main
+          git checkout -B main origin/main
+          scripts/update-cask.sh "$VERSION" "$DMG"
+          git add Casks/sticco.rb
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Homebrew cask: Sticco $VERSION"
+          git push origin main

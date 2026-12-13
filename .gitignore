@@ -8,3 +8,4 @@ Resources/Fonts/*.txt
 *.xcodeproj/xcuserdata/
 *.p12
 *.p8
+sparkle-private-key*

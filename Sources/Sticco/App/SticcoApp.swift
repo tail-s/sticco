@@ -20,7 +20,7 @@ struct SticcoApp: App {
             Divider()
             Button(s.settings) { AppActions.openDashboard(settings: .general) }
             if let release = updates.latest {
-                Button(s.updateAvailable(release.version)) { NSWorkspace.shared.open(release.url) }
+                Button(s.updateAvailable(release.version)) { Updater.shared.showUpdate(orOpen: release.url) }
             }
             Button(s.quit) { NSApp.terminate(nil) }
         }
@@ -33,6 +33,9 @@ struct SticcoCommands: Commands {
 
     var body: some Commands {
         let s = settings.strings
+        CommandGroup(after: .appInfo) {
+            Button("\(s.checkNow)…") { Updater.shared.showUpdate() }
+        }
         CommandGroup(replacing: .appSettings) {
             Button("\(s.settings)…") { AppActions.openDashboard(settings: .general) }.keyboardShortcut(",")
         }
@@ -88,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NoteWindowManager.shared.start()
             AlarmScheduler.shared.start()
             GlobalHotKey.registerNewNote()
+            Updater.shared.start()
             UpdateChecker.shared.start()
             // Launched from an alarm notification: its handler decides what to show (a button on it shows nothing).
             let fromNotification = notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] != nil
@@ -118,6 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum AppActions {
     private static var dashboard: NSWindow?
+
+    /// For the update notice's link: Sparkle's update window instead of the release page, where Sparkle is available.
+    static let openUpdate = OpenURLAction { url in
+        guard Updater.shared.isAvailable else { return .systemAction }
+        Updater.shared.showUpdate(orOpen: url)
+        return .handled
+    }
 
     static func explain(_ problem: NoteStore.LoadProblem) {
         let s = AppSettings.shared.strings

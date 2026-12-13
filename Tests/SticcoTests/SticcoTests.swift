@@ -581,3 +581,15 @@ final class BodyEditorKeyTests: XCTestCase {
         XCTAssertEqual(bound, "- alpha\n")
     }
 }
+
+final class UpdaterTests: XCTestCase {
+    func testInAppUpdatesNeedAKeyAndASafeFeed() {
+        let feed = "https://github.com/tail-s/sticco/releases/latest/download/appcast.xml"
+        XCTAssertTrue(Updater.canUpdate(["SUPublicEDKey": "c3RpY2Nv", "SUFeedURL": feed]))
+        XCTAssertFalse(Updater.canUpdate(["SUPublicEDKey": "", "SUFeedURL": feed]), "a build without an update key")
+        XCTAssertFalse(Updater.canUpdate(["SUFeedURL": feed]))
+        XCTAssertFalse(Updater.canUpdate(["SUPublicEDKey": "c3RpY2Nv", "SUFeedURL": "http://example.com/appcast.xml"]))
+        XCTAssertTrue(Updater.canUpdate(["SUPublicEDKey": "c3RpY2Nv", "SUFeedURL": "http://127.0.0.1:8000/appcast.xml"]),
+                      "a feed on this Mac, for trying an update before a release")
+    }
+}

@@ -1,0 +1,16 @@
+name: Idea or feature request
+description: Suggest something that would make Sticco better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: The situation, in your own words. How do you do it today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Sticco help?
+      description: Your idea, if you have one. Sketches and examples from other apps are welcome.
