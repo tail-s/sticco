@@ -14,20 +14,31 @@
   &nbsp;·&nbsp; English &nbsp;·&nbsp; <a href="README.ko.md">한국어</a>
 </p>
 
-![Sticco in its four themes](docs/screenshots/themes.png)
+![Sticco notes in the Default, Paper, Ink and Pop themes](docs/screenshots/themes.png)
 
 ## Why Sticco
 
 - **Notes live on your desktop.** Every note is its own little window. Leave it where you'll see it, or pin it above everything else.
 - **Know where each task stands.** Each note shows a short subtitle and a stage: *Not started → In progress → Done*. Click the stage to move it along.
-- **Checklists without menus.** Start a line with `[ ]` for a checkbox or `-` for a bullet. Everything else is plain text.
-- **Never miss it.** Give any note an alarm — once, every day, on weekdays, or every week.
+- **Checklists without menus.** Start a line with `[ ]` for a checkbox or `-` for a bullet, and press Return to start
+  the next item. Everything else is plain text.
+- **Never miss it.** Give any note an alarm — once, every day, on weekdays, or every week. Snooze it for 10 minutes
+  or mark the note as done right from the notification.
+- **Hard to lose.** Deleted notes wait 30 days in Recently Deleted, your notes are backed up every day, and you can
+  export them all to Markdown.
 - **See everything at once.** The dashboard shows all notes as a board or a list, with search and filters.
 - **Make it yours.** Five looks — Default, Glass, Paper, Ink and Pop — six font styles, light and dark mode.
 - **Speaks your language.** English, 한국어 and 日本語, switchable any time.
+- **Stays up to date.** When a new version is out, Sticco tells you and installs it from inside the app.
 - **Private by design.** No account, no cloud, no tracking. Your notes stay on your Mac. The only thing Sticco
   asks the internet is whether a newer version is out (when it starts and once a day, from GitHub; you can turn it
   off), and when you choose to update, it downloads the new version from GitHub.
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" width="49%" alt="The dashboard showing every note on a board, by stage">
+  <img src="docs/screenshots/dashboard-dark.png" width="49%" alt="The dashboard as a list with a note's details, in dark mode">
+</p>
+<p align="center"><sub>The dashboard as a board, and as a list with the note's details in dark mode.</sub></p>
 
 ## What's new
 
@@ -35,6 +46,8 @@
 lists continue when you press Return, text size is adjustable, stickies can follow you to every desktop, and alarms
 offer Remind Me in 10 Minutes and Mark as Done. From now on, new versions install from inside Sticco,
 and you can install it with Homebrew. See the [full changelog](CHANGELOG.md).
+
+Using 0.1? [Download 0.2.0](https://github.com/tail-s/sticco/releases/latest) once; after that, new versions install from inside Sticco.
 
 ## Install
 
@@ -109,9 +122,14 @@ No. Closing only takes it off the desktop. Find it in the dashboard and double-c
 **The alarm didn't make a sound.**
 Check **System Settings → Notifications → Sticco**, and that **Settings → General → Alarm sound** is on.
 
+**How do I update Sticco?**
+When a new version is out, Sticco tells you. Click the notice or choose **Sticco → Check for Updates…**: Sticco shows
+what's new, downloads the update, checks its signature and installs it. If you installed it with Homebrew,
+`brew upgrade --cask sticco` works too.
+
 **How do I uninstall Sticco?**
-Quit Sticco, move it from Applications to the Trash, and delete the folder
-`~/Library/Application Support/Sticco` if you also want to remove your notes.
+Quit Sticco, move it from Applications to the Trash (or run `brew uninstall --cask sticco` if you installed it with
+Homebrew), and delete the folder `~/Library/Application Support/Sticco` if you also want to remove your notes.
 
 **Something isn't working, or I have an idea.**
 Please [open an issue](https://github.com/tail-s/sticco/issues) — feedback is very welcome.
