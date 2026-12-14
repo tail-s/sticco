@@ -45,12 +45,13 @@
 
 ## What's new
 
-**0.2.0** — deleted notes wait 30 days in Recently Deleted, your notes are backed up every day and export to Markdown,
-lists continue when you press Return, text size is adjustable, stickies can follow you to every desktop, and alarms
-offer Remind Me in 10 Minutes and Mark as Done. From now on, new versions install from inside Sticco,
-and you can install it with Homebrew. See the [full changelog](CHANGELOG.md).
+**0.3.0** — sort the dashboard and work on several notes at once, fold a sticky down to its title or let your desktop
+show through it, click links in your notes, use the Note menu's shortcuts for the sticky in front, choose your own new
+note shortcut, and bring your notes over from macOS Stickies. Clicking a sticky while you're in another app no longer
+ticks a box. See the [full changelog](CHANGELOG.md).
 
-Using 0.1? [Download 0.2.0](https://github.com/tail-s/sticco/releases/latest) once; after that, new versions install from inside Sticco.
+Using 0.2.0? Choose **Sticco → Check for Updates…**. Using 0.1? [Download the latest version](https://github.com/tail-s/sticco/releases/latest)
+once; after that, new versions install from inside Sticco.
 
 ## Install
 
