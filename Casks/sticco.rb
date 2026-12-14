@@ -1,6 +1,6 @@
 cask "sticco" do
-  version "0.2.0"
-  sha256 "5f89a3bd9c1d5bb56b40f636696f439594136eae4617776caf6ffb18369f7d75"
+  version "0.3.0"
+  sha256 "834912f0c3cb68bfbbf8b13d5312eb83ee9d3fb93af4f7efd6d9569538a456c0"
 
   url "https://github.com/tail-s/sticco/releases/download/v#{version}/Sticco-#{version}.dmg"
   name "Sticco"
